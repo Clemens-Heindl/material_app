@@ -485,31 +485,54 @@ class CheckoutTile extends StatelessWidget {
               value: amount == 1,
               onChanged: (checked) => onChanged(checked! ? 1 : 0),
             )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Weniger',
-                  onPressed: amount > 0 ? () => onChanged(amount - 1) : null,
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                SizedBox(
-                  width: 24,
-                  child: Text(
-                    '$amount',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Mehr',
-                  onPressed: amount < item.quantity
-                      ? () => onChanged(amount + 1)
-                      : null,
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-              ],
+          : QuantityStepper(
+              value: amount,
+              max: item.quantity,
+              onChanged: onChanged,
             ),
+    );
+  }
+}
+
+/// Minus/plus counter for a number between [min] and [max].
+class QuantityStepper extends StatelessWidget {
+  const QuantityStepper({
+    super.key,
+    required this.value,
+    required this.max,
+    required this.onChanged,
+    this.min = 0,
+  });
+
+  final int value;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Weniger',
+          onPressed: value > min ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 24,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Mehr',
+          onPressed: value < max ? () => onChanged(value + 1) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
     );
   }
 }
@@ -1440,8 +1463,12 @@ class ItemTile extends StatelessWidget {
     if (report == null || !context.mounted) return;
     await runWithErrorMessage(
       context,
-      () =>
-          Firestore().setDamageReport(item, report.damage, report.description),
+      () => Firestore().setDamageReport(
+        item,
+        report.damage,
+        report.description,
+        affected: report.affected,
+      ),
     );
   }
 
@@ -1466,7 +1493,9 @@ class ItemTile extends StatelessWidget {
 
 enum _ItemAction { writeReport, deleteReport, edit, delete }
 
-typedef DamageReport = ({int damage, String description});
+/// A damage report as entered in [DamageReportDialog], with how many pieces
+/// of the item it affects.
+typedef DamageReport = ({int damage, String description, int affected});
 
 /// Asks for the damage state (1 or 2) and a short description of a damage
 /// report, prefilled with the item's existing report if it has one.
@@ -1481,6 +1510,12 @@ class DamageReportDialog extends StatefulWidget {
 
 class _DamageReportDialogState extends State<DamageReportDialog> {
   late int _damage = widget.item.damage == 0 ? 1 : widget.item.damage;
+
+  /// How many pieces the report affects. Only asked for a new report on an
+  /// item with several pieces; an existing report covers its whole entry.
+  late int _affected = _askAffected ? 1 : widget.item.quantity;
+
+  bool get _askAffected => widget.item.damage == 0 && widget.item.quantity > 1;
   late final TextEditingController _description = TextEditingController(
     text: widget.item.damageDescription,
   );
@@ -1498,8 +1533,11 @@ class _DamageReportDialogState extends State<DamageReportDialog> {
       setState(() => _error = 'Bitte den Schaden kurz beschreiben');
       return;
     }
-    Navigator.of(context)
-        .pop<DamageReport>((damage: _damage, description: description));
+    Navigator.of(context).pop<DamageReport>((
+      damage: _damage,
+      description: description,
+      affected: _affected,
+    ));
   }
 
   @override
@@ -1534,6 +1572,25 @@ class _DamageReportDialogState extends State<DamageReportDialog> {
               onSelectionChanged: (selection) =>
                   setState(() => _damage = selection.single),
             ),
+            if (_askAffected) ...[
+              const SizedBox(height: spacing),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Wie viele sind betroffen? '
+                      '(von ${widget.item.quantity})',
+                    ),
+                  ),
+                  QuantityStepper(
+                    value: _affected,
+                    min: 1,
+                    max: widget.item.quantity,
+                    onChanged: (value) => setState(() => _affected = value),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: spacing),
             TextField(
               controller: _description,
