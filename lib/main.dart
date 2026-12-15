@@ -24,7 +24,7 @@ class InventoryApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ColorScheme.fromSeed(seedColor: _seed);
     return MaterialApp(
-      title: 'Materialverwaltung',
+      title: '81er Material App',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: colors,
@@ -113,7 +113,7 @@ class HomePage extends StatelessWidget {
       builder: (context, snapshot) {
         final categories = snapshot.data;
         return Scaffold(
-          appBar: AppBar(title: const Text('Materialverwaltung')),
+          appBar: AppBar(title: const Text('81er Material App')),
           floatingActionButton: categories == null
               ? null
               : FloatingActionButton.extended(

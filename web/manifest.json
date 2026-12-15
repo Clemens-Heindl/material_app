@@ -1,6 +1,6 @@
 {
-    "name": "material_app",
-    "short_name": "material_app",
+    "name": "81er Material App",
+    "short_name": "81er Material",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
