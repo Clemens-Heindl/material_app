@@ -19,7 +19,11 @@ const Map<int, String> damageLabels = {
 };
 
 /// Categories whose items are single pieces, so their quantity is always 1.
-const List<String> singleItemCategories = ['Zelte', 'Überzelte', 'Zwischenzelte'];
+const List<String> singleItemCategories = [
+  'Zelte',
+  'Überzelte',
+  'Zwischenzelte',
+];
 
 /// Categories that exist by default and are protected by the admin password.
 const List<String> defaultCategories = [
@@ -62,12 +66,13 @@ class Firestore {
   /// Live list of all categories together with the protected essentials.
   Stream<Categories> watchCategories() {
     return _categoriesDoc.snapshots().map(
-          (snapshot) => Categories(
-            all: List<String>.from(snapshot.data()?['categories'] ?? const []),
-            essentials: List<String>.from(
-                snapshot.data()?['essentials'] ?? const []),
-          ),
-        );
+      (snapshot) => Categories(
+        all: List<String>.from(snapshot.data()?['categories'] ?? const []),
+        essentials: List<String>.from(
+          snapshot.data()?['essentials'] ?? const [],
+        ),
+      ),
+    );
   }
 
   Future<void> addCategory(String name) {
@@ -116,7 +121,11 @@ class Firestore {
 
   /// Live list of all items in the given category, sorted by name.
   Stream<List<ItemData>> watchItems(String category) {
-    return _db.collection(category).orderBy('name').snapshots().map(
+    return _db
+        .collection(category)
+        .orderBy('name')
+        .snapshots()
+        .map(
           (snapshot) => snapshot.docs
               .map((doc) => ItemData.fromMap(doc.id, category, doc.data()))
               .toList(),
@@ -176,7 +185,10 @@ class ItemData {
   });
 
   factory ItemData.fromMap(
-      String id, String category, Map<String, dynamic> data) {
+    String id,
+    String category,
+    Map<String, dynamic> data,
+  ) {
     return ItemData(
       id: id,
       category: category,

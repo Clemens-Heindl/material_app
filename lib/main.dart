@@ -83,32 +83,37 @@ class HomePage extends StatelessWidget {
                 ),
           body: switch (snapshot) {
             AsyncSnapshot(hasError: true) => EmptyState(
-                icon: Icons.error_outline,
-                text: 'Fehler: ${snapshot.error}',
-              ),
-            AsyncSnapshot(hasData: false) =>
-              const Center(child: CircularProgressIndicator()),
+              icon: Icons.error_outline,
+              text: 'Fehler: ${snapshot.error}',
+            ),
+            AsyncSnapshot(hasData: false) => const Center(
+              child: CircularProgressIndicator(),
+            ),
             _ when categories!.all.isEmpty => const EmptyState(
-                icon: Icons.inventory_2_outlined,
-                text: 'Keine Kategorien vorhanden',
-              ),
+              icon: Icons.inventory_2_outlined,
+              text: 'Keine Kategorien vorhanden',
+            ),
             _ => GridView.builder(
-                // Bottom padding keeps the last row clear of the button.
-                padding: const EdgeInsets.fromLTRB(
-                    spacing, spacing, spacing, spacing + 80),
-                // Two columns on phones, more on wider screens.
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 220,
-                  mainAxisExtent: 150,
-                  crossAxisSpacing: spacing,
-                  mainAxisSpacing: spacing,
-                ),
-                itemCount: categories.all.length,
-                itemBuilder: (context, index) => CategoryCard(
-                  category: categories.all[index],
-                  categories: categories,
-                ),
+              // Bottom padding keeps the last row clear of the button.
+              padding: const EdgeInsets.fromLTRB(
+                spacing,
+                spacing,
+                spacing,
+                spacing + 80,
               ),
+              // Two columns on phones, more on wider screens.
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 220,
+                mainAxisExtent: 150,
+                crossAxisSpacing: spacing,
+                mainAxisSpacing: spacing,
+              ),
+              itemCount: categories.all.length,
+              itemBuilder: (context, index) => CategoryCard(
+                category: categories.all[index],
+                categories: categories,
+              ),
+            ),
           },
         );
       },
@@ -118,10 +123,8 @@ class HomePage extends StatelessWidget {
   Future<void> _addCategory(BuildContext context, Categories categories) async {
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => CategoryNameDialog(
-        title: 'Neue Kategorie',
-        existing: categories.all,
-      ),
+      builder: (context) =>
+          CategoryNameDialog(title: 'Neue Kategorie', existing: categories.all),
     );
     if (name == null || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().addCategory(name));
@@ -210,8 +213,9 @@ class CategoryCard extends StatelessWidget {
                   category,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
@@ -221,13 +225,17 @@ class CategoryCard extends StatelessWidget {
                     child: StreamBuilder<List<ItemData>>(
                       stream: Firestore().watchItems(category),
                       builder: (context, snapshot) {
-                        final count = snapshot.data?.fold<int>(
-                                0, (sum, item) => sum + item.quantity) ??
+                        final count =
+                            snapshot.data?.fold<int>(
+                              0,
+                              (sum, item) => sum + item.quantity,
+                            ) ??
                             0;
                         return Text(
                           count == 1 ? '1 Gegenstand' : '$count Gegenstände',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: colors.onSurfaceVariant),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         );
                       },
                     ),
@@ -314,7 +322,8 @@ class CategoryCard extends StatelessWidget {
       context: context,
       builder: (context) => ConfirmDeleteDialog(
         title: 'Kategorie löschen?',
-        text: '„$category“ und alle darin enthaltenen Gegenstände werden '
+        text:
+            '„$category“ und alle darin enthaltenen Gegenstände werden '
             'endgültig gelöscht.',
       ),
     );
@@ -406,8 +415,10 @@ class _AdminPasswordDialogState extends State<AdminPasswordDialog> {
             autofocus: true,
             obscureText: true,
             keyboardType: TextInputType.visiblePassword,
-            decoration:
-                InputDecoration(labelText: 'Passwort', errorText: _error),
+            decoration: InputDecoration(
+              labelText: 'Passwort',
+              errorText: _error,
+            ),
             onSubmitted: (_) => _submit(),
           ),
         ],
@@ -443,8 +454,9 @@ class CategoryNameDialog extends StatefulWidget {
 }
 
 class _CategoryNameDialogState extends State<CategoryNameDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialName);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialName,
+  );
   String? _error;
 
   @override
@@ -458,7 +470,8 @@ class _CategoryNameDialogState extends State<CategoryNameDialog> {
   String? _validate(String name) {
     if (name.isEmpty) return 'Bitte einen Namen eingeben';
     if (name.contains('/')) return 'Der Name darf kein „/“ enthalten';
-    if (name == 'categories' || (name.startsWith('__') && name.endsWith('__'))) {
+    if (name == 'categories' ||
+        (name.startsWith('__') && name.endsWith('__'))) {
       return 'Dieser Name ist nicht erlaubt';
     }
     final lower = name.toLowerCase();
@@ -537,7 +550,11 @@ class CategoryPage extends StatelessWidget {
           return ListView.separated(
             // Bottom padding keeps the last card clear of the button.
             padding: const EdgeInsets.fromLTRB(
-                spacing, spacing, spacing, spacing + 80),
+              spacing,
+              spacing,
+              spacing,
+              spacing + 80,
+            ),
             itemCount: items.length,
             separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) =>
@@ -573,12 +590,15 @@ class ItemDialog extends StatefulWidget {
 }
 
 class _ItemDialogState extends State<ItemDialog> {
-  late final TextEditingController _name =
-      TextEditingController(text: widget.item?.name);
-  late final TextEditingController _description =
-      TextEditingController(text: widget.item?.description);
-  late final TextEditingController _quantity =
-      TextEditingController(text: widget.item?.quantity.toString());
+  late final TextEditingController _name = TextEditingController(
+    text: widget.item?.name,
+  );
+  late final TextEditingController _description = TextEditingController(
+    text: widget.item?.description,
+  );
+  late final TextEditingController _quantity = TextEditingController(
+    text: widget.item?.quantity.toString(),
+  );
   String? _nameError;
   String? _quantityError;
 
@@ -632,8 +652,10 @@ class _ItemDialogState extends State<ItemDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
-              decoration:
-                  InputDecoration(labelText: 'Name', errorText: _nameError),
+              decoration: InputDecoration(
+                labelText: 'Name',
+                errorText: _nameError,
+              ),
             ),
             if (_askQuantity) ...[
               const SizedBox(height: spacing),
@@ -696,8 +718,9 @@ class EmptyState extends StatelessWidget {
             Text(
               text,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -828,8 +851,8 @@ class ItemTile extends StatelessWidget {
     if (report == null || !context.mounted) return;
     await runWithErrorMessage(
       context,
-      () => Firestore()
-          .setDamageReport(item, report.damage, report.description),
+      () =>
+          Firestore().setDamageReport(item, report.damage, report.description),
     );
   }
 
@@ -839,7 +862,8 @@ class ItemTile extends StatelessWidget {
       context: context,
       builder: (context) => ConfirmDeleteDialog(
         title: 'Schadensmeldung löschen?',
-        text: '„${item.name}“ gilt danach wieder als '
+        text:
+            '„${item.name}“ gilt danach wieder als '
             '${damageLabels[0]}.',
       ),
     );
@@ -868,8 +892,9 @@ class DamageReportDialog extends StatefulWidget {
 
 class _DamageReportDialogState extends State<DamageReportDialog> {
   late int _damage = widget.item.damage == 0 ? 1 : widget.item.damage;
-  late final TextEditingController _description =
-      TextEditingController(text: widget.item.damageDescription);
+  late final TextEditingController _description = TextEditingController(
+    text: widget.item.damageDescription,
+  );
   String? _error;
 
   @override
@@ -884,9 +909,8 @@ class _DamageReportDialogState extends State<DamageReportDialog> {
       setState(() => _error = 'Bitte den Schaden kurz beschreiben');
       return;
     }
-    Navigator.of(context).pop<DamageReport>(
-      (damage: _damage, description: description),
-    );
+    Navigator.of(context)
+        .pop<DamageReport>((damage: _damage, description: description));
   }
 
   @override
@@ -956,10 +980,10 @@ class DamageIcon extends StatelessWidget {
 
   /// Color of a damage state, also used for the damage report text.
   static Color colorFor(int damage) => switch (damage) {
-        1 => Colors.orange.shade800,
-        2 => Colors.red.shade700,
-        _ => Colors.green,
-      };
+    1 => Colors.orange.shade800,
+    2 => Colors.red.shade700,
+    _ => Colors.green,
+  };
 
   @override
   Widget build(BuildContext context) {
