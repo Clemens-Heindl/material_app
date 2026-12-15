@@ -1729,9 +1729,12 @@ class _ItemDialogState extends State<ItemDialog> {
 
 /// Where an item is stored, with a small pin in front.
 class LocationText extends StatelessWidget {
-  const LocationText({super.key, required this.location});
+  const LocationText({super.key, required this.location, this.maxLines = 1});
 
   final String location;
+
+  /// Cut off after this many lines; null shows everything.
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -1753,8 +1756,8 @@ class LocationText extends StatelessWidget {
           TextSpan(text: location),
         ],
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
     );
   }
 }
@@ -1791,7 +1794,9 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-class ItemTile extends StatelessWidget {
+/// One item with its details and actions. Long texts are cut off; tapping
+/// the item shows them in full, tapping again collapses it.
+class ItemTile extends StatefulWidget {
   const ItemTile({super.key, required this.item, this.overview = false});
 
   final ItemData item;
@@ -1800,6 +1805,21 @@ class ItemTile extends StatelessWidget {
   /// tile change the damage report, remove it (Behoben) or delete the item
   /// (Aussortieren).
   final bool overview;
+
+  @override
+  State<ItemTile> createState() => _ItemTileState();
+}
+
+class _ItemTileState extends State<ItemTile> {
+  bool _expanded = false;
+
+  ItemData get item => widget.item;
+  bool get overview => widget.overview;
+
+  /// Line limit for a text, none while expanded.
+  int? _lines(int collapsed) => _expanded ? null : collapsed;
+
+  TextOverflow? get _overflow => _expanded ? null : TextOverflow.ellipsis;
 
   @override
   Widget build(BuildContext context) {
@@ -1863,13 +1883,14 @@ class ItemTile extends StatelessWidget {
 
   Widget _buildTile(BuildContext context) {
     return ListTile(
+      onTap: () => setState(() => _expanded = !_expanded),
       leading: DamageIcon(damage: item.damage),
       // Long names and descriptions are cut off so narrow screens stay tidy.
       title: Text(
         // Unlimited items (quantity 0) show just their name, like single ones.
         item.quantity > 1 ? '${item.quantity}x ${item.name}' : item.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        maxLines: _lines(1),
+        overflow: _overflow,
       ),
       subtitle:
           item.description.isEmpty &&
@@ -1882,18 +1903,18 @@ class ItemTile extends StatelessWidget {
               children: [
                 if (overview) Text(item.category),
                 if (item.location.isNotEmpty)
-                  LocationText(location: item.location),
+                  LocationText(location: item.location, maxLines: _lines(1)),
                 if (item.description.isNotEmpty)
                   Text(
                     item.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: _lines(2),
+                    overflow: _overflow,
                   ),
                 if (item.damage > 0)
                   Text(
                     '${damageLabels[item.damage]}: ${item.damageDescription}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: _lines(2),
+                    overflow: _overflow,
                     style: TextStyle(
                       color: DamageIcon.colorFor(item.damage),
                       fontWeight: FontWeight.w500,
