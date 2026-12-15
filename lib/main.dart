@@ -705,7 +705,7 @@ class CategoryGrid extends StatelessWidget {
       ),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 220,
-        mainAxisExtent: 150,
+        mainAxisExtent: 116,
         crossAxisSpacing: spacing,
         mainAxisSpacing: spacing,
       ),
@@ -779,7 +779,7 @@ class CategoryCard extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(spacing, spacing, 4, spacing),
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -787,11 +787,11 @@ class CategoryCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       _icons[category] ?? Icons.inventory_2_outlined,
@@ -838,7 +838,7 @@ class CategoryCard extends StatelessWidget {
                   if (essential)
                     Padding(
                       // Centers the lock under the menu button above it.
-                      padding: const EdgeInsets.only(right: 16),
+                      padding: const EdgeInsets.only(right: 12),
                       child: Tooltip(
                         message: 'Geschützte Kategorie',
                         child: Icon(
@@ -860,6 +860,13 @@ class CategoryCard extends StatelessWidget {
   Widget _menu(BuildContext context) {
     return PopupMenuButton<_CategoryAction>(
       tooltip: 'Optionen',
+      // Compact, as tall as the category icon next to it.
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(40),
+        minimumSize: const Size.square(40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       onSelected: (action) => _onAction(context, action),
       itemBuilder: (context) => const [
         PopupMenuItem(
