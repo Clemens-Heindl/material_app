@@ -312,25 +312,10 @@ class CategoryCard extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Kategorie löschen?'),
-        content: Text(
-          '„$category“ und alle darin enthaltenen Gegenstände werden '
-          'endgültig gelöscht.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Löschen'),
-          ),
-        ],
+      builder: (context) => ConfirmDeleteDialog(
+        title: 'Kategorie löschen?',
+        text: '„$category“ und alle darin enthaltenen Gegenstände werden '
+            'endgültig gelöscht.',
       ),
     );
     if (confirmed != true || !context.mounted) return;
@@ -342,6 +327,39 @@ class CategoryCard extends StatelessWidget {
 }
 
 enum _CategoryAction { edit, delete }
+
+/// Asks to confirm a deletion and returns true when confirmed.
+class ConfirmDeleteDialog extends StatelessWidget {
+  const ConfirmDeleteDialog({
+    super.key,
+    required this.title,
+    required this.text,
+  });
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(title),
+      content: Text(text),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Löschen'),
+        ),
+      ],
+    );
+  }
+}
 
 /// Asks for the admin password and returns true once it was entered
 /// correctly, or null when cancelled.
@@ -533,29 +551,34 @@ class CategoryPage extends StatelessWidget {
   Future<void> _addItem(BuildContext context) async {
     final item = await showDialog<ItemData>(
       context: context,
-      builder: (context) => AddItemDialog(category: category),
+      builder: (context) => ItemDialog(category: category),
     );
     if (item == null || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().addItem(item));
   }
 }
 
-/// Asks for the data of a new item and returns it, or null when cancelled.
-/// Status and damage start at their defaults; single item categories
-/// such as tents always get quantity 1, all others ask for it.
-class AddItemDialog extends StatefulWidget {
-  const AddItemDialog({super.key, required this.category});
+/// Asks for the data of a new item, or edits [item] when given, and returns
+/// the result, or null when cancelled. New items start with the default
+/// status and damage; edited items keep theirs. Single item categories such
+/// as tents always get quantity 1, all others ask for it.
+class ItemDialog extends StatefulWidget {
+  const ItemDialog({super.key, required this.category, this.item});
 
   final String category;
+  final ItemData? item;
 
   @override
-  State<AddItemDialog> createState() => _AddItemDialogState();
+  State<ItemDialog> createState() => _ItemDialogState();
 }
 
-class _AddItemDialogState extends State<AddItemDialog> {
-  final TextEditingController _name = TextEditingController();
-  final TextEditingController _description = TextEditingController();
-  final TextEditingController _quantity = TextEditingController();
+class _ItemDialogState extends State<ItemDialog> {
+  late final TextEditingController _name =
+      TextEditingController(text: widget.item?.name);
+  late final TextEditingController _description =
+      TextEditingController(text: widget.item?.description);
+  late final TextEditingController _quantity =
+      TextEditingController(text: widget.item?.quantity.toString());
   String? _nameError;
   String? _quantityError;
 
@@ -579,14 +602,17 @@ class _AddItemDialogState extends State<AddItemDialog> {
           : null;
     });
     if (_nameError != null || _quantityError != null) return;
+    final item = widget.item;
     Navigator.of(context).pop(
       ItemData(
+        id: item?.id ?? '',
         name: name,
         category: widget.category,
         description: _description.text.trim(),
         quantity: quantity!,
-        status: itemStatuses.first,
-        damage: 0,
+        status: item?.status ?? itemStatuses.first,
+        damage: item?.damage ?? 0,
+        damageDescription: item?.damageDescription ?? '',
       ),
     );
   }
@@ -594,7 +620,9 @@ class _AddItemDialogState extends State<AddItemDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Neuer Gegenstand'),
+      title: Text(
+        widget.item == null ? 'Neuer Gegenstand' : 'Gegenstand bearbeiten',
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -638,7 +666,10 @@ class _AddItemDialogState extends State<AddItemDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Abbrechen'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Hinzufügen')),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(widget.item == null ? 'Hinzufügen' : 'Speichern'),
+        ),
       ],
     );
   }
@@ -697,10 +728,61 @@ class ItemTile extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-      trailing: StatusTag(status: item.status),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StatusTag(status: item.status),
+          PopupMenuButton<_ItemAction>(
+            tooltip: 'Optionen',
+            onSelected: (action) => switch (action) {
+              _ItemAction.edit => _edit(context),
+              _ItemAction.delete => _delete(context),
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _ItemAction.edit,
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('Bearbeiten'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _ItemAction.delete,
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline),
+                  title: Text('Löschen'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
+
+  Future<void> _edit(BuildContext context) async {
+    final edited = await showDialog<ItemData>(
+      context: context,
+      builder: (context) => ItemDialog(category: item.category, item: item),
+    );
+    if (edited == null || !context.mounted) return;
+    await runWithErrorMessage(context, () => Firestore().updateItem(edited));
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => ConfirmDeleteDialog(
+        title: 'Gegenstand löschen?',
+        text: '„${item.name}“ wird endgültig gelöscht.',
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await runWithErrorMessage(context, () => Firestore().deleteItem(item));
+  }
 }
+
+enum _ItemAction { edit, delete }
 
 /// Green tick (0), orange warning (1) or red prohibited sign (2).
 class DamageIcon extends StatelessWidget {
