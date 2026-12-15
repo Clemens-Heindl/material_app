@@ -192,10 +192,8 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
               runSpacing: 8,
               children: [
                 for (final group in borrowers)
-                  FilterChip(
-                    label: Text(group),
-                    showCheckmark: false,
-                    avatar: AgeGroupDot(ageGroup: group),
+                  BorrowerChip(
+                    borrower: group,
                     selected: _selected.contains(group),
                     onSelected: (selected) => setState(
                       () => selected
@@ -327,10 +325,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   runSpacing: 8,
                   children: [
                     for (final group in borrowers)
-                      ChoiceChip(
-                        label: Text(group),
-                        showCheckmark: false,
-                        avatar: AgeGroupDot(ageGroup: group),
+                      BorrowerChip(
+                        borrower: group,
                         selected: _ageGroup == group,
                         onSelected: (_) => setState(() => _ageGroup = group),
                       ),
@@ -476,6 +472,43 @@ String itemCount(int count) =>
 /// "… persönlich ausleihen".
 String checkoutTarget(String borrower) =>
     borrower == 'Persönlich' ? 'persönlich' : 'an $borrower';
+
+/// Chip to pick an age group or Persönlich. Selected chips are filled with
+/// the group's color and show a check mark, unselected ones are outlined
+/// and show a colored dot.
+class BorrowerChip extends StatelessWidget {
+  const BorrowerChip({
+    super.key,
+    required this.borrower,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String borrower;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = StatusTag.colors[borrower] ?? Colors.grey;
+    final textColor = StatusTag.textColorOn(color);
+    return FilterChip(
+      label: Text(borrower),
+      labelStyle: selected
+          ? TextStyle(color: textColor, fontWeight: FontWeight.bold)
+          : null,
+      avatar: selected ? null : AgeGroupDot(ageGroup: borrower),
+      showCheckmark: true,
+      checkmarkColor: textColor,
+      selectedColor: color,
+      side: selected
+          ? BorderSide(color: color)
+          : BorderSide(color: Theme.of(context).colorScheme.outline),
+      selected: selected,
+      onSelected: onSelected,
+    );
+  }
+}
 
 /// Small circle in an age group's color.
 class AgeGroupDot extends StatelessWidget {
@@ -1524,6 +1557,10 @@ class StatusTag extends StatelessWidget {
 
   final String status;
 
+  /// Dark text on yellow for readability, white on every other color.
+  static Color textColorOn(Color color) =>
+      color == Colors.yellow ? Colors.black : Colors.white;
+
   static const Map<String, Color> colors = {
     'Verfügbar': Colors.grey,
     'Persönlich': Colors.purple,
@@ -1548,8 +1585,7 @@ class StatusTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          // Dark text on yellow for readability, white everywhere else.
-          color: color == Colors.yellow ? Colors.black : Colors.white,
+          color: textColorOn(color),
         ),
       ),
     );
