@@ -358,6 +358,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     itemBuilder: (context, index) {
                       final item = available[index];
                       return Card(
+                        color: DamageIcon.backgroundFor(item.damage),
                         child: CheckoutTile(
                           item: item,
                           amount: _amountOf(item),
@@ -1068,8 +1069,10 @@ class CategoryPage extends StatelessWidget {
             ),
             itemCount: items.length,
             separatorBuilder: (context, index) => const SizedBox(height: 8),
-            itemBuilder: (context, index) =>
-                Card(child: ItemTile(item: items[index])),
+            itemBuilder: (context, index) => Card(
+              color: DamageIcon.backgroundFor(items[index].damage),
+              child: ItemTile(item: items[index]),
+            ),
           );
         },
       ),
@@ -1490,6 +1493,14 @@ class DamageIcon extends StatelessWidget {
   final int damage;
 
   /// Color of a damage state, also used for the damage report text.
+  /// Background tint of an item card in a damage state, or null for the
+  /// default card color when the item is functional.
+  static Color? backgroundFor(int damage) => switch (damage) {
+    1 => Colors.orange.shade50,
+    2 => Colors.red.shade50,
+    _ => null,
+  };
+
   static Color colorFor(int damage) => switch (damage) {
     1 => Colors.orange.shade800,
     2 => Colors.red.shade700,
