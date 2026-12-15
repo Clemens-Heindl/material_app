@@ -161,6 +161,77 @@ class Firestore {
     return controller.stream;
   }
 
+  /// Live list of all items of all categories, following category changes.
+  Stream<List<ItemData>> watchAllItems() {
+    StreamSubscription<Categories>? categoriesSubscription;
+    StreamSubscription<Map<String, List<ItemData>>>? itemsSubscription;
+    late final StreamController<List<ItemData>> controller;
+    controller = StreamController(
+      onListen: () {
+        categoriesSubscription = watchCategories().listen((categories) {
+          // Switch to the items of the new category list.
+          itemsSubscription?.cancel();
+          itemsSubscription = watchItemsOfCategories(categories.all).listen(
+            (byCategory) => controller.add([
+              for (final category in categories.all) ...byCategory[category]!,
+            ]),
+            onError: controller.addError,
+          );
+        }, onError: controller.addError);
+      },
+      onCancel: () async {
+        await itemsSubscription?.cancel();
+        await categoriesSubscription?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Checks out the given amount of each item to [ageGroup] in one batch.
+  /// Taking the whole quantity retags the item, taking part of it splits the
+  /// taken amount off into a second entry. If the age group already has an
+  /// entry of the same item, the amount is added to it instead, so an item
+  /// never appears twice with the same tag. [allItems] are the current items
+  /// used to find such entries.
+  Future<void> checkOut(
+    Map<ItemData, int> amounts,
+    String ageGroup,
+    List<ItemData> allItems,
+  ) {
+    final batch = _db.batch();
+    amounts.forEach((item, amount) {
+      final source = _db.collection(item.category).doc(item.id);
+      final existing = allItems
+          .where(
+            (other) => other.status == ageGroup && other.isSameKindAs(item),
+          )
+          .firstOrNull;
+      final target = existing == null
+          ? null
+          : _db.collection(existing.category).doc(existing.id);
+      if (amount >= item.quantity) {
+        if (target == null) {
+          batch.update(source, {'status': ageGroup});
+        } else {
+          batch.update(target, {'quantity': FieldValue.increment(amount)});
+          batch.delete(source);
+        }
+      } else {
+        batch.update(source, {'quantity': FieldValue.increment(-amount)});
+        if (target == null) {
+          batch.set(_db.collection(item.category).doc(), {
+            ...item.toMap(),
+            'quantity': amount,
+            'status': ageGroup,
+          });
+        } else {
+          batch.update(target, {'quantity': FieldValue.increment(amount)});
+        }
+      }
+    });
+    return batch.commit();
+  }
+
   Future<void> addItem(ItemData item) {
     return _db.collection(item.category).add(item.toMap());
   }
@@ -212,6 +283,15 @@ class ItemData {
     this.damage = 0,
     this.damageDescription = '',
   });
+
+  /// Whether [other] is the same thing in the same condition, only possibly
+  /// with a different status or quantity.
+  bool isSameKindAs(ItemData other) =>
+      category == other.category &&
+      name == other.name &&
+      description == other.description &&
+      damage == other.damage &&
+      damageDescription == other.damageDescription;
 
   factory ItemData.fromMap(
     String id,
