@@ -176,23 +176,45 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Wraps onto a second line on narrow screens instead of
-          // hiding chips off screen.
+          // Only the selected groups are shown as tags; the plus at the end
+          // adds the others back. Wraps onto a second line when needed.
           Padding(
             padding: const EdgeInsets.fromLTRB(spacing, spacing, spacing, 0),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final group in borrowers)
+                // Keep the fixed group order instead of selection order.
+                for (final group in borrowers.where(_selected.contains))
                   BorrowerChip(
                     borrower: group,
-                    selected: _selected.contains(group),
-                    onSelected: (selected) => setState(
-                      () => selected
-                          ? _selected.add(group)
-                          : _selected.remove(group),
+                    onDeleted: () => setState(() => _selected.remove(group)),
+                  ),
+                if (_selected.length < borrowers.length)
+                  PopupMenuButton<String>(
+                    tooltip: 'Stufe hinzufügen',
+                    icon: const Icon(Icons.add),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .secondaryContainer,
                     ),
+                    onSelected: (group) => setState(() => _selected.add(group)),
+                    itemBuilder: (context) => [
+                      for (final group in borrowers)
+                        if (!_selected.contains(group))
+                          PopupMenuItem(
+                            value: group,
+                            child: Row(
+                              children: [
+                                AgeGroupDot(ageGroup: group),
+                                const SizedBox(width: 12),
+                                Text(group),
+                              ],
+                            ),
+                          ),
+                    ],
                   ),
               ],
             ),
@@ -501,39 +523,31 @@ String itemCount(int count) =>
 String checkoutTarget(String borrower) =>
     borrower == 'Persönlich' ? 'persönlich' : 'an $borrower';
 
-/// Chip to pick an age group or Persönlich. Selected chips are filled with
-/// the group's color and show a check mark, unselected ones are outlined
-/// and show a colored dot.
+/// Tag of a selected age group or Persönlich, filled with its color, with a
+/// small x to remove it.
 class BorrowerChip extends StatelessWidget {
   const BorrowerChip({
     super.key,
     required this.borrower,
-    required this.selected,
-    required this.onSelected,
+    required this.onDeleted,
   });
 
   final String borrower;
-  final bool selected;
-  final ValueChanged<bool> onSelected;
+  final VoidCallback onDeleted;
 
   @override
   Widget build(BuildContext context) {
     final color = StatusTag.colors[borrower] ?? Colors.grey;
     final textColor = StatusTag.textColorOn(color);
-    return FilterChip(
+    return InputChip(
       label: Text(borrower),
-      labelStyle: selected
-          ? TextStyle(color: textColor, fontWeight: FontWeight.bold)
-          : null,
-      avatar: selected ? null : AgeGroupDot(ageGroup: borrower),
-      showCheckmark: true,
-      checkmarkColor: textColor,
-      selectedColor: color,
-      side: selected
-          ? BorderSide(color: color)
-          : BorderSide(color: Theme.of(context).colorScheme.outline),
-      selected: selected,
-      onSelected: onSelected,
+      labelStyle: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+      backgroundColor: color,
+      side: BorderSide(color: color),
+      deleteIcon: const Icon(Icons.close, size: 16),
+      deleteIconColor: textColor,
+      deleteButtonTooltipMessage: '$borrower entfernen',
+      onDeleted: onDeleted,
     );
   }
 }
