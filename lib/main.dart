@@ -1272,10 +1272,14 @@ class ConfirmDeleteDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.text,
+    this.action = 'Löschen',
   });
 
   final String title;
   final String text;
+
+  /// Label of the confirming button.
+  final String action;
 
   @override
   Widget build(BuildContext context) {
@@ -1292,7 +1296,7 @@ class ConfirmDeleteDialog extends StatelessWidget {
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Löschen'),
+          child: Text(action),
         ),
       ],
     );
@@ -1701,7 +1705,8 @@ class ItemTile extends StatelessWidget {
   final ItemData item;
 
   /// In the damage overview the category is named and buttons below the
-  /// tile change the damage report, remove it (Behoben) or delete the item.
+  /// tile change the damage report, remove it (Behoben) or delete the item
+  /// (Aussortieren).
   final bool overview;
 
   @override
@@ -1734,7 +1739,7 @@ class ItemTile extends StatelessWidget {
                 ),
                 onPressed: () => _delete(context),
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Löschen'),
+                label: const Text('Aussortieren'),
               ),
             ],
           ),
@@ -1842,10 +1847,17 @@ class ItemTile extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => ConfirmDeleteDialog(
-        title: 'Gegenstand löschen?',
-        text: '„${item.name}“ wird endgültig gelöscht.',
-      ),
+      // From the damage overview, deleting means sorting out broken items.
+      builder: (context) => overview
+          ? ConfirmDeleteDialog(
+              title: 'Gegenstand aussortieren?',
+              text: '„${item.name}“ wird aus dem Inventar entfernt.',
+              action: 'Aussortieren',
+            )
+          : ConfirmDeleteDialog(
+              title: 'Gegenstand löschen?',
+              text: '„${item.name}“ wird endgültig gelöscht.',
+            ),
     );
     if (confirmed != true || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().deleteItem(item));
