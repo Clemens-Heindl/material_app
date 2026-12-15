@@ -1866,11 +1866,8 @@ class ItemTile extends StatelessWidget {
       leading: DamageIcon(damage: item.damage),
       // Long names and descriptions are cut off so narrow screens stay tidy.
       title: Text(
-        switch (item.quantity) {
-          0 => '∞ ${item.name}',
-          1 => item.name,
-          final quantity => '${quantity}x ${item.name}',
-        },
+        // Unlimited items (quantity 0) show just their name, like single ones.
+        item.quantity > 1 ? '${item.quantity}x ${item.name}' : item.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
