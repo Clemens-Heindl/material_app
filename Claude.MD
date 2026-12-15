@@ -7,3 +7,4 @@ There are 7 possible states an item can be in: Verfügbar, Persönlich or with o
 There should be options to add edit and remove items and categories from the inventory. To edit or remove categories that are in the essentials array of the categories collection an admin password is required. 
 Also everyone should be able to check out material for their agegroup and return it aswell, both with individual items aswell as with multiple ones at once.
 Lastly everyone should be able to write edit and remove damage reports on an item which changes the damage status from one damage state to another, the existence of no damage report gives the state 0:Funktionsfähig, writing a report allows the user to change it to either 1:Beschädigt or 2:Defekt
+Every time after youve completed a set of changes that belong together commit it with a relevant message, do this in smaller chunks
