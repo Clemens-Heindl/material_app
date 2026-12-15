@@ -192,45 +192,61 @@ class Firestore {
   }
 
   /// Applies [changes] (new status or damage fields) to [amount] pieces of
-  /// [item] within [batch]. The whole quantity changes the entry itself,
-  /// part of it is split off into a second entry. If [target] already holds
-  /// the changed state, the amount is added to it instead, so the same item
-  /// never appears twice in the same state.
+  /// [item] within [batch], or to the whole entry when [amount] is null or
+  /// covers all of it. The whole entry changes itself, part of it is split
+  /// off into a second entry. If [target] already holds the changed state,
+  /// the pieces are added to it instead, so the same item never appears
+  /// twice in the same state.
+  ///
+  /// Unlimited entries ([ItemData.unlimited]) never run out: taking pieces
+  /// from one leaves it as it is, and pieces added to one simply disappear
+  /// in it.
   ///
   /// Returns the entry that holds the changed state if this created it,
   /// so later moves in the same batch can merge into it.
   ItemData? _moveAmount(
     WriteBatch batch,
     ItemData item,
-    int amount,
+    int? amount,
     Map<String, dynamic> changes,
     ItemData? target,
   ) {
     final collection = _db.collection(item.category);
     final source = collection.doc(item.id);
-    ItemData changedEntry(String id) =>
-        ItemData.fromMap(id, item.category, {...item.toMap(), ...changes});
-    if (amount >= item.quantity) {
+    ItemData changedEntry(String id, int quantity) => ItemData.fromMap(
+      id,
+      item.category,
+      {...item.toMap(), ...changes, 'quantity': quantity},
+    );
+    final whole =
+        amount == null || (!item.unlimited && amount >= item.quantity);
+    if (whole) {
       if (target == null) {
         batch.update(source, changes);
-        return changedEntry(item.id);
-      } else {
+        return changedEntry(item.id, item.quantity);
+      }
+      if (item.unlimited && !target.unlimited) {
+        batch.update(collection.doc(target.id), {'quantity': 0});
+      } else if (!target.unlimited) {
         batch.update(collection.doc(target.id), {
           'quantity': FieldValue.increment(item.quantity),
         });
-        batch.delete(source);
       }
-    } else {
+      batch.delete(source);
+      return null;
+    }
+    if (!item.unlimited) {
       batch.update(source, {'quantity': FieldValue.increment(-amount)});
-      if (target == null) {
-        final created = collection.doc();
-        batch.set(created, {...item.toMap(), ...changes, 'quantity': amount});
-        return changedEntry(created.id);
-      } else {
-        batch.update(collection.doc(target.id), {
-          'quantity': FieldValue.increment(amount),
-        });
-      }
+    }
+    if (target == null) {
+      final created = collection.doc();
+      batch.set(created, {...item.toMap(), ...changes, 'quantity': amount});
+      return changedEntry(created.id, amount);
+    }
+    if (!target.unlimited) {
+      batch.update(collection.doc(target.id), {
+        'quantity': FieldValue.increment(amount),
+      });
     }
     return null;
   }
@@ -307,7 +323,8 @@ class Firestore {
   }
 
   /// Writes, edits or (with damage 0 and an empty description) removes the
-  /// damage report of [affected] pieces of an item, all of them by default.
+  /// damage report of [affected] pieces of an item, all of them by default
+  /// and always for an unlimited item.
   /// Affected pieces are split off into their own entry, and merged into an
   /// entry that already has exactly this report and status, as described in
   /// [_moveAmount]. Removing a report merges the pieces back that way too.
@@ -333,7 +350,7 @@ class Firestore {
         )
         .firstOrNull;
     final batch = _db.batch();
-    _moveAmount(batch, item, affected ?? item.quantity, changes, target);
+    _moveAmount(batch, item, item.unlimited ? null : affected, changes, target);
     await batch.commit();
   }
 }
@@ -358,6 +375,8 @@ class ItemData {
   String status;
   int damage;
   String damageDescription;
+
+  /// Number of pieces; 0 means unlimited, see [unlimited].
   int quantity;
 
   ItemData({
@@ -371,6 +390,13 @@ class ItemData {
     this.damage = 0,
     this.damageDescription = '',
   });
+
+  /// Consumables and items with many pieces have no fixed quantity: any
+  /// amount can be checked out, and they count as one piece.
+  bool get unlimited => quantity == 0;
+
+  /// Pieces this entry counts as in totals.
+  int get countedQuantity => unlimited ? 1 : quantity;
 
   /// Whether [other] is the same thing in the same condition, only possibly
   /// with a different status or quantity.

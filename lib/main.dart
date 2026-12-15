@@ -534,8 +534,10 @@ class _TransferPageState extends State<TransferPage> {
   static String _key(ItemData item) => '${item.category}/${item.id}';
 
   /// Chosen amount, never more than currently available.
-  int _amountOf(ItemData item) =>
-      (_amounts[_key(item)] ?? 0).clamp(0, item.quantity);
+  int _amountOf(ItemData item) {
+    final amount = _amounts[_key(item)] ?? 0;
+    return item.unlimited ? amount : amount.clamp(0, item.quantity);
+  }
 
   void _setAmount(ItemData item, int amount) =>
       setState(() => _amounts[_key(item)] = amount);
@@ -783,7 +785,12 @@ class TransferTile extends StatelessWidget {
         children: [
           Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
           if (item.location.isNotEmpty) LocationText(location: item.location),
-          if (!single) Text('${item.quantity} $countLabel'),
+          if (!single)
+            Text(
+              item.unlimited
+                  ? 'unbegrenzt $countLabel'
+                  : '${item.quantity} $countLabel',
+            ),
           if (item.damage > 0)
             Text(
               '${damageLabels[item.damage]}: ${item.damageDescription}',
@@ -801,14 +808,15 @@ class TransferTile extends StatelessWidget {
             )
           : QuantityStepper(
               value: amount,
-              max: item.quantity,
+              max: item.unlimited ? null : item.quantity,
               onChanged: onChanged,
             ),
     );
   }
 }
 
-/// Minus/plus counter for a number between [min] and [max].
+/// Minus/plus counter for a number between [min] and [max], without upper
+/// limit when [max] is null.
 class QuantityStepper extends StatelessWidget {
   const QuantityStepper({
     super.key,
@@ -820,7 +828,7 @@ class QuantityStepper extends StatelessWidget {
 
   final int value;
   final int min;
-  final int max;
+  final int? max;
   final ValueChanged<int> onChanged;
 
   @override
@@ -834,7 +842,7 @@ class QuantityStepper extends StatelessWidget {
           icon: const Icon(Icons.remove_circle_outline),
         ),
         SizedBox(
-          width: 24,
+          width: 32,
           child: Text(
             '$value',
             textAlign: TextAlign.center,
@@ -843,7 +851,9 @@ class QuantityStepper extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Mehr',
-          onPressed: value < max ? () => onChanged(value + 1) : null,
+          onPressed: max == null || value < max!
+              ? () => onChanged(value + 1)
+              : null,
           icon: const Icon(Icons.add_circle_outline),
         ),
       ],
@@ -998,7 +1008,7 @@ class _CategorySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pieces = items.fold(0, (sum, item) => sum + item.quantity);
+    final pieces = items.fold(0, (sum, item) => sum + item.countedQuantity);
     return ExpansionTile(
       // Remembers whether it is collapsed while scrolling.
       key: PageStorageKey(category),
@@ -1158,7 +1168,7 @@ class CategoryCard extends StatelessWidget {
                         // Pieces per damage state, shown next to its icon.
                         int countOf(int damage) => items
                             .where((item) => item.damage == damage)
-                            .fold(0, (sum, item) => sum + item.quantity);
+                            .fold(0, (sum, item) => sum + item.countedQuantity);
                         // Shrinks instead of overflowing on large counts.
                         return FittedBox(
                           fit: BoxFit.scaleDown,
@@ -1541,7 +1551,7 @@ class CategoryPage extends StatelessWidget {
 /// Asks for the data of a new item, or edits [item] when given, and returns
 /// the result, or null when cancelled. New items start with the default
 /// status and damage; edited items keep theirs. Single item categories such
-/// as tents always get quantity 1, all others ask for it.
+/// as tents always get quantity 1, all others ask for it or are unlimited.
 class ItemDialog extends StatefulWidget {
   const ItemDialog({super.key, required this.category, this.item});
 
@@ -1560,8 +1570,11 @@ class _ItemDialogState extends State<ItemDialog> {
     text: widget.item?.description,
   );
   late final TextEditingController _quantity = TextEditingController(
-    text: widget.item?.quantity.toString(),
+    text: _unlimited ? null : widget.item?.quantity.toString(),
   );
+
+  /// Consumables and items with many pieces are unlimited (quantity 0).
+  late bool _unlimited = widget.item?.unlimited ?? false;
   late final TextEditingController _location = TextEditingController(
     text: widget.item?.location,
   );
@@ -1570,6 +1583,12 @@ class _ItemDialogState extends State<ItemDialog> {
   String? _locationError;
 
   bool get _askQuantity => !singleItemCategories.contains(widget.category);
+
+  /// Only available entries can be unlimited; checked out pieces always
+  /// have a fixed number.
+  bool get _offerUnlimited =>
+      _askQuantity &&
+      (widget.item?.status ?? itemStatuses.first) == itemStatuses.first;
 
   @override
   void dispose() {
@@ -1582,14 +1601,18 @@ class _ItemDialogState extends State<ItemDialog> {
 
   void _submit() {
     final name = _name.text.trim();
-    final quantity = _askQuantity ? int.tryParse(_quantity.text) : 1;
+    final quantity = _unlimited
+        ? 0
+        : _askQuantity
+        ? int.tryParse(_quantity.text)
+        : 1;
     final location = _location.text.trim();
     setState(() {
       _locationError = location.isEmpty
           ? 'Bitte einen Lagerort eingeben'
           : null;
       _nameError = name.isEmpty ? 'Bitte einen Namen eingeben' : null;
-      _quantityError = quantity == null || quantity < 1
+      _quantityError = !_unlimited && (quantity == null || quantity < 1)
           ? 'Bitte eine Anzahl von mindestens 1 eingeben'
           : null;
     });
@@ -1638,15 +1661,25 @@ class _ItemDialogState extends State<ItemDialog> {
               const SizedBox(height: spacing),
               TextField(
                 controller: _quantity,
+                enabled: !_unlimited,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: 'Anzahl',
-                  errorText: _quantityError,
+                  hintText: _unlimited ? 'unbegrenzt' : null,
+                  errorText: _unlimited ? null : _quantityError,
                 ),
               ),
             ],
+            if (_offerUnlimited)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _unlimited,
+                onChanged: (value) => setState(() => _unlimited = value),
+                title: const Text('Unbegrenzt'),
+                subtitle: const Text('Verbrauchsmaterial oder sehr viele'),
+              ),
             const SizedBox(height: spacing),
             TextField(
               controller: _location,
@@ -1796,7 +1829,11 @@ class ItemTile extends StatelessWidget {
       leading: DamageIcon(damage: item.damage),
       // Long names and descriptions are cut off so narrow screens stay tidy.
       title: Text(
-        item.quantity > 1 ? '${item.quantity}x ${item.name}' : item.name,
+        switch (item.quantity) {
+          0 => '∞ ${item.name}',
+          1 => item.name,
+          final quantity => '${quantity}x ${item.name}',
+        },
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
