@@ -169,14 +169,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Material der Stufen')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => CheckoutPage(
-              // Preselect the age group if the filter shows only one.
-              initialAgeGroup: _selected.length == 1 ? _selected.single : null,
-            ),
-          ),
-        ),
+        onPressed: () => _startCheckout(context),
         icon: const Icon(Icons.shopping_basket_outlined),
         label: const Text('Ausleihen'),
       ),
@@ -233,14 +226,74 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
       ),
     );
   }
+
+  /// Asks who checks out material first, then opens the item list for them.
+  Future<void> _startCheckout(BuildContext context) async {
+    final borrower = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      // Size to the content instead of the default 9/16 of the screen.
+      isScrollControlled: true,
+      builder: (context) => const BorrowerPicker(),
+    );
+    if (borrower == null || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => CheckoutPage(ageGroup: borrower)),
+    );
+  }
 }
 
-/// Lets an age group pick available items and check them out at once.
-/// Single items are ticked, items with a quantity get a counter.
-class CheckoutPage extends StatefulWidget {
-  const CheckoutPage({super.key, this.initialAgeGroup});
+/// Bottom sheet listing Persönlich and the age groups; returns the chosen one.
+class BorrowerPicker extends StatelessWidget {
+  const BorrowerPicker({super.key});
 
-  final String? initialAgeGroup;
+  @override
+  Widget build(BuildContext context) {
+    // Scrolls on very small screens instead of overflowing.
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(spacing, 0, spacing, 8),
+              child: Text(
+                'Für wen wird ausgeliehen?',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            for (final borrower in borrowers)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
+                leading: CircleAvatar(
+                  backgroundColor: StatusTag.colors[borrower],
+                  foregroundColor: StatusTag.textColorOn(
+                    StatusTag.colors[borrower]!,
+                  ),
+                  child: Icon(
+                    borrower == 'Persönlich' ? Icons.person : Icons.groups,
+                  ),
+                ),
+                title: Text(borrower),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).pop(borrower),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Lets an age group (or someone personally) pick available items and check
+/// them out at once. Single items are ticked, items with a quantity get a
+/// counter.
+class CheckoutPage extends StatefulWidget {
+  const CheckoutPage({super.key, required this.ageGroup});
+
+  final String ageGroup;
 
   @override
   State<CheckoutPage> createState() => _CheckoutPageState();
@@ -248,7 +301,6 @@ class CheckoutPage extends StatefulWidget {
 
 class _CheckoutPageState extends State<CheckoutPage> {
   final Stream<List<ItemData>> _items = Firestore().watchAllItems();
-  late String? _ageGroup = widget.initialAgeGroup;
 
   /// Chosen amount per item, keyed by [_key].
   final Map<String, int> _amounts = {};
@@ -267,7 +319,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     List<ItemData> allItems,
     List<ItemData> available,
   ) async {
-    final ageGroup = _ageGroup!;
+    final ageGroup = widget.ageGroup;
     final amounts = {
       for (final item in available)
         if (_amountOf(item) > 0) item: _amountOf(item),
@@ -309,64 +361,42 @@ class _CheckoutPageState extends State<CheckoutPage> {
               );
         final total = available.fold(0, (sum, item) => sum + _amountOf(item));
         return Scaffold(
-          appBar: AppBar(title: const Text('Material ausleihen')),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  spacing,
-                  spacing,
-                  spacing,
-                  0,
-                ),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final group in borrowers)
-                      BorrowerChip(
-                        borrower: group,
-                        selected: _ageGroup == group,
-                        onSelected: (_) => setState(() => _ageGroup = group),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: switch (snapshot) {
-                  AsyncSnapshot(hasError: true) => EmptyState(
-                    icon: Icons.error_outline,
-                    text: 'Fehler: ${snapshot.error}',
-                  ),
-                  AsyncSnapshot(hasData: false) => const Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                  _ when available.isEmpty => const EmptyState(
-                    icon: Icons.inventory_2_outlined,
-                    text: 'Gerade ist kein Material verfügbar',
-                  ),
-                  _ => ListView.separated(
-                    padding: const EdgeInsets.all(spacing),
-                    itemCount: available.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = available[index];
-                      return Card(
-                        color: DamageIcon.backgroundFor(item.damage),
-                        child: CheckoutTile(
-                          item: item,
-                          amount: _amountOf(item),
-                          onChanged: (amount) => _setAmount(item, amount),
-                        ),
-                      );
-                    },
-                  ),
-                },
-              ),
-            ],
+          appBar: AppBar(
+            title: Text(
+              widget.ageGroup == 'Persönlich'
+                  ? 'Persönlich ausleihen'
+                  : 'An ${widget.ageGroup} ausleihen',
+            ),
           ),
+          body: switch (snapshot) {
+            AsyncSnapshot(hasError: true) => EmptyState(
+              icon: Icons.error_outline,
+              text: 'Fehler: ${snapshot.error}',
+            ),
+            AsyncSnapshot(hasData: false) => const Center(
+              child: CircularProgressIndicator(),
+            ),
+            _ when available.isEmpty => const EmptyState(
+              icon: Icons.inventory_2_outlined,
+              text: 'Gerade ist kein Material verfügbar',
+            ),
+            _ => ListView.separated(
+              padding: const EdgeInsets.all(spacing),
+              itemCount: available.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final item = available[index];
+                return Card(
+                  color: DamageIcon.backgroundFor(item.damage),
+                  child: CheckoutTile(
+                    item: item,
+                    amount: _amountOf(item),
+                    onChanged: (amount) => _setAmount(item, amount),
+                  ),
+                );
+              },
+            ),
+          },
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(spacing, 8, spacing, spacing),
@@ -374,17 +404,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52),
                 ),
-                onPressed: _ageGroup == null || total == 0 || _saving
+                onPressed: total == 0 || _saving
                     ? null
                     : () => _checkOut(allItems, available),
                 icon: const Icon(Icons.shopping_basket_outlined),
                 label: Text(
-                  _ageGroup == null
-                      ? 'Bitte eine Stufe wählen'
-                      : total == 0
+                  total == 0
                       ? 'Material auswählen'
                       : '${itemCount(total)} '
-                            '${checkoutTarget(_ageGroup!)} ausleihen',
+                            '${checkoutTarget(widget.ageGroup)} ausleihen',
                 ),
               ),
             ),
