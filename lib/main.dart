@@ -491,8 +491,14 @@ class _TransferPageState extends State<TransferPage> {
             listed.every((item) => _amountOf(item) == item.quantity);
         final personal = widget.borrower == 'Persönlich';
         final colors = Theme.of(context).colorScheme;
+        // When returning, only tabs that contain borrowed items are shown.
+        final tabs = widget.returning
+            ? _tabs.where((tab) => _inTab(listed, tab).isNotEmpty).toList()
+            : _tabs;
         return DefaultTabController(
-          length: _tabs.length,
+          // A new controller whenever the shown tabs change.
+          key: ValueKey(tabs.join('/')),
+          length: tabs.length,
           child: Scaffold(
             appBar: AppBar(
               title: Text(switch ((widget.returning, personal)) {
@@ -502,19 +508,25 @@ class _TransferPageState extends State<TransferPage> {
                 (false, false) => 'An ${widget.borrower} ausleihen',
               }),
               // Compact tabs: the three tent categories and everything else.
-              bottom: TabBar(
-                tabs: [for (final tab in _tabs) Tab(height: 36, text: tab)],
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                labelStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-                labelColor: colors.onPrimary,
-                unselectedLabelColor: colors.onPrimary.withValues(alpha: 0.7),
-                indicatorColor: colors.onPrimary,
-                indicatorSize: TabBarIndicatorSize.tab,
-                dividerHeight: 0,
-              ),
+              bottom: tabs.isEmpty
+                  ? null
+                  : TabBar(
+                      tabs: [
+                        for (final tab in tabs) Tab(height: 36, text: tab),
+                      ],
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      labelColor: colors.onPrimary,
+                      unselectedLabelColor: colors.onPrimary.withValues(
+                        alpha: 0.7,
+                      ),
+                      indicatorColor: colors.onPrimary,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      dividerHeight: 0,
+                    ),
             ),
             body: switch (snapshot) {
               AsyncSnapshot(hasError: true) => EmptyState(
@@ -554,8 +566,7 @@ class _TransferPageState extends State<TransferPage> {
                   Expanded(
                     child: TabBarView(
                       children: [
-                        for (final tab in _tabs)
-                          _buildList(_inTab(listed, tab)),
+                        for (final tab in tabs) _buildList(_inTab(listed, tab)),
                       ],
                     ),
                   ),
