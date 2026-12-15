@@ -26,7 +26,7 @@ void main() {
     expect(find.byIcon(Icons.warning), findsOneWidget);
   });
 
-  testWidgets('ItemTile marks unlimited items', (tester) async {
+  testWidgets('ItemTile shows unlimited items by name only', (tester) async {
     final item = ItemData(
       name: 'Teller',
       category: 'Kochutensilien',
@@ -41,7 +41,7 @@ void main() {
       ),
     );
 
-    expect(find.text('∞ Teller'), findsOneWidget);
+    expect(find.text('Teller'), findsOneWidget);
     expect(item.countedQuantity, 1);
   });
 }
