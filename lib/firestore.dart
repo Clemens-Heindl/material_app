@@ -119,6 +119,14 @@ class Firestore {
   Future<void> addItem(ItemData item) {
     return _db.collection(item.category).add(item.toMap());
   }
+
+  Future<void> updateItem(ItemData item) {
+    return _db.collection(item.category).doc(item.id).update(item.toMap());
+  }
+
+  Future<void> deleteItem(ItemData item) {
+    return _db.collection(item.category).doc(item.id).delete();
+  }
 }
 
 class Categories {
