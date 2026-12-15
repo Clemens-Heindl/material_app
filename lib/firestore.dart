@@ -191,12 +191,48 @@ class Firestore {
     return controller.stream;
   }
 
-  /// Checks out the given amount of each item to [ageGroup] in one batch.
-  /// Taking the whole quantity retags the item, taking part of it splits the
-  /// taken amount off into a second entry. If the age group already has an
-  /// entry of the same item, the amount is added to it instead, so an item
-  /// never appears twice with the same tag. [allItems] are the current items
-  /// used to find such entries.
+  /// Applies [changes] (new status or damage fields) to [amount] pieces of
+  /// [item] within [batch]. The whole quantity changes the entry itself,
+  /// part of it is split off into a second entry. If [target] already holds
+  /// the changed state, the amount is added to it instead, so the same item
+  /// never appears twice in the same state.
+  void _moveAmount(
+    WriteBatch batch,
+    ItemData item,
+    int amount,
+    Map<String, dynamic> changes,
+    ItemData? target,
+  ) {
+    final collection = _db.collection(item.category);
+    final source = collection.doc(item.id);
+    if (amount >= item.quantity) {
+      if (target == null) {
+        batch.update(source, changes);
+      } else {
+        batch.update(collection.doc(target.id), {
+          'quantity': FieldValue.increment(item.quantity),
+        });
+        batch.delete(source);
+      }
+    } else {
+      batch.update(source, {'quantity': FieldValue.increment(-amount)});
+      if (target == null) {
+        batch.set(collection.doc(), {
+          ...item.toMap(),
+          ...changes,
+          'quantity': amount,
+        });
+      } else {
+        batch.update(collection.doc(target.id), {
+          'quantity': FieldValue.increment(amount),
+        });
+      }
+    }
+  }
+
+  /// Checks out the given amount of each item to [ageGroup] in one batch,
+  /// splitting and merging entries as described in [_moveAmount].
+  /// [allItems] are the current items used to find entries to merge into.
   Future<void> checkOut(
     Map<ItemData, int> amounts,
     String ageGroup,
@@ -204,34 +240,12 @@ class Firestore {
   ) {
     final batch = _db.batch();
     amounts.forEach((item, amount) {
-      final source = _db.collection(item.category).doc(item.id);
-      final existing = allItems
+      final target = allItems
           .where(
             (other) => other.status == ageGroup && other.isSameKindAs(item),
           )
           .firstOrNull;
-      final target = existing == null
-          ? null
-          : _db.collection(existing.category).doc(existing.id);
-      if (amount >= item.quantity) {
-        if (target == null) {
-          batch.update(source, {'status': ageGroup});
-        } else {
-          batch.update(target, {'quantity': FieldValue.increment(amount)});
-          batch.delete(source);
-        }
-      } else {
-        batch.update(source, {'quantity': FieldValue.increment(-amount)});
-        if (target == null) {
-          batch.set(_db.collection(item.category).doc(), {
-            ...item.toMap(),
-            'quantity': amount,
-            'status': ageGroup,
-          });
-        } else {
-          batch.update(target, {'quantity': FieldValue.increment(amount)});
-        }
-      }
+      _moveAmount(batch, item, amount, {'status': ageGroup}, target);
     });
     return batch.commit();
   }
@@ -249,12 +263,34 @@ class Firestore {
   }
 
   /// Writes, edits or (with damage 0 and an empty description) removes the
-  /// damage report of an item. Only the damage fields are touched.
-  Future<void> setDamageReport(ItemData item, int damage, String description) {
-    return _db.collection(item.category).doc(item.id).update({
-      'damage': damage,
-      'damageDescription': description,
+  /// damage report of [affected] pieces of an item, all of them by default.
+  /// Affected pieces are split off into their own entry, and merged into an
+  /// entry that already has exactly this report and status, as described in
+  /// [_moveAmount]. Removing a report merges the pieces back that way too.
+  Future<void> setDamageReport(
+    ItemData item,
+    int damage,
+    String description, {
+    int? affected,
+  }) async {
+    final changes = {'damage': damage, 'damageDescription': description};
+    final changed = ItemData.fromMap(item.id, item.category, {
+      ...item.toMap(),
+      ...changes,
     });
+    final others = await _db.collection(item.category).get();
+    final target = others.docs
+        .map((doc) => ItemData.fromMap(doc.id, item.category, doc.data()))
+        .where(
+          (other) =>
+              other.id != item.id &&
+              other.status == item.status &&
+              other.isSameKindAs(changed),
+        )
+        .firstOrNull;
+    final batch = _db.batch();
+    _moveAmount(batch, item, affected ?? item.quantity, changes, target);
+    await batch.commit();
   }
 }
 
