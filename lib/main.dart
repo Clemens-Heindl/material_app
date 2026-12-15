@@ -15,17 +15,52 @@ Future<void> main() async {
 class InventoryApp extends StatelessWidget {
   const InventoryApp({super.key});
 
+  /// Scout green used as the seed for the whole color scheme.
+  static const Color _seed = Color(0xFF2E7D32);
+
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.fromSeed(seedColor: _seed);
     return MaterialApp(
       title: 'Materialverwaltung',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
+        colorScheme: colors,
+        scaffoldBackgroundColor: colors.surfaceContainerLowest,
+        appBarTheme: AppBarTheme(
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          centerTitle: false,
+          titleTextStyle: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+            color: colors.onPrimary,
+          ),
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+        floatingActionButtonTheme: FloatingActionButtonThemeData(
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+        ),
       ),
       home: const HomePage(),
     );
   }
 }
+
+/// Spacing used for all page padding and gaps between cards.
+const double spacing = 16;
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -37,10 +72,7 @@ class HomePage extends StatelessWidget {
       builder: (context, snapshot) {
         final categories = snapshot.data;
         return Scaffold(
-          appBar: AppBar(
-            backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-            title: const Text('Materialverwaltung'),
-          ),
+          appBar: AppBar(title: const Text('Materialverwaltung')),
           floatingActionButton: categories == null
               ? null
               : FloatingActionButton.extended(
@@ -49,18 +81,29 @@ class HomePage extends StatelessWidget {
                   label: const Text('Kategorie'),
                 ),
           body: switch (snapshot) {
-            AsyncSnapshot(hasError: true) =>
-              Center(child: Text('Fehler: ${snapshot.error}')),
+            AsyncSnapshot(hasError: true) => EmptyState(
+                icon: Icons.error_outline,
+                text: 'Fehler: ${snapshot.error}',
+              ),
             AsyncSnapshot(hasData: false) =>
               const Center(child: CircularProgressIndicator()),
-            _ when categories!.all.isEmpty =>
-              const Center(child: Text('Keine Kategorien vorhanden')),
-            _ => ListView.separated(
-                // Bottom padding keeps the last tile clear of the button.
-                padding: const EdgeInsets.only(bottom: 88),
+            _ when categories!.all.isEmpty => const EmptyState(
+                icon: Icons.inventory_2_outlined,
+                text: 'Keine Kategorien vorhanden',
+              ),
+            _ => GridView.builder(
+                // Bottom padding keeps the last row clear of the button.
+                padding: const EdgeInsets.fromLTRB(
+                    spacing, spacing, spacing, spacing + 80),
+                // Two columns on phones, more on wider screens.
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
+                  mainAxisExtent: 150,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                ),
                 itemCount: categories.all.length,
-                separatorBuilder: (context, index) => const Divider(height: 1),
-                itemBuilder: (context, index) => CategoryTile(
+                itemBuilder: (context, index) => CategoryCard(
                   category: categories.all[index],
                   categories: categories,
                 ),
@@ -97,11 +140,11 @@ Future<void> runWithErrorMessage(
   }
 }
 
-/// Category row that opens the category's item list in a full screen page.
-/// Its menu edits or deletes the category; essential categories additionally
-/// require the admin password.
-class CategoryTile extends StatelessWidget {
-  const CategoryTile({
+/// Card for one category showing its icon, name and item count.
+/// Tapping opens the category's items; the menu edits or deletes it.
+/// Essential categories are marked with a lock and need the admin password.
+class CategoryCard extends StatelessWidget {
+  const CategoryCard({
     super.key,
     required this.category,
     required this.categories,
@@ -110,36 +153,126 @@ class CategoryTile extends StatelessWidget {
   final String category;
   final Categories categories;
 
+  /// Icons for the default categories, custom ones get a generic box.
+  static const Map<String, IconData> _icons = {
+    'Zelte': Icons.festival,
+    'Überzelte': Icons.roofing,
+    'Zwischenzelte': Icons.night_shelter,
+    'Zeltzubehör': Icons.hardware,
+    'Kochutensilien': Icons.soup_kitchen,
+    'Hygienematerial': Icons.clean_hands,
+    'Werkzeuge': Icons.construction,
+    'Sonstiges': Icons.category,
+  };
+
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: const Icon(Icons.inventory_2_outlined),
-      title: Text(category),
-      trailing: PopupMenuButton<_CategoryAction>(
-        tooltip: 'Optionen',
-        onSelected: (action) => _onAction(context, action),
-        itemBuilder: (context) => const [
-          PopupMenuItem(
-            value: _CategoryAction.edit,
-            child: ListTile(
-              leading: Icon(Icons.edit),
-              title: Text('Bearbeiten'),
-            ),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final essential = categories.isEssential(category);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => CategoryPage(category: category),
           ),
-          PopupMenuItem(
-            value: _CategoryAction.delete,
-            child: ListTile(
-              leading: Icon(Icons.delete),
-              title: Text('Löschen'),
-            ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(spacing, spacing, 4, spacing),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      _icons[category] ?? Icons.inventory_2_outlined,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  const Spacer(),
+                  _menu(context),
+                ],
+              ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  category,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: StreamBuilder<List<ItemData>>(
+                      stream: Firestore().watchItems(category),
+                      builder: (context, snapshot) {
+                        final count = snapshot.data?.fold<int>(
+                                0, (sum, item) => sum + item.quantity) ??
+                            0;
+                        return Text(
+                          count == 1 ? '1 Gegenstand' : '$count Gegenstände',
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
+                        );
+                      },
+                    ),
+                  ),
+                  if (essential)
+                    Padding(
+                      // Centers the lock under the menu button above it.
+                      padding: const EdgeInsets.only(right: 16),
+                      child: Tooltip(
+                        message: 'Geschützte Kategorie',
+                        child: Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => CategoryPage(category: category),
         ),
       ),
+    );
+  }
+
+  Widget _menu(BuildContext context) {
+    return PopupMenuButton<_CategoryAction>(
+      tooltip: 'Optionen',
+      onSelected: (action) => _onAction(context, action),
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: _CategoryAction.edit,
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Bearbeiten'),
+          ),
+        ),
+        PopupMenuItem(
+          value: _CategoryAction.delete,
+          child: ListTile(
+            leading: Icon(Icons.delete_outline),
+            title: Text('Löschen'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -357,29 +490,65 @@ class CategoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(category),
-      ),
+      appBar: AppBar(title: Text(category)),
       body: StreamBuilder<List<ItemData>>(
         stream: Firestore().watchItems(category),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return Center(child: Text('Fehler: ${snapshot.error}'));
+            return EmptyState(
+              icon: Icons.error_outline,
+              text: 'Fehler: ${snapshot.error}',
+            );
           }
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
           final items = snapshot.data!;
           if (items.isEmpty) {
-            return const Center(child: Text('Keine Gegenstände'));
+            return const EmptyState(
+              icon: Icons.inventory_2_outlined,
+              text: 'Keine Gegenstände in dieser Kategorie',
+            );
           }
           return ListView.separated(
+            padding: const EdgeInsets.all(spacing),
             itemCount: items.length,
-            separatorBuilder: (context, index) => const Divider(height: 1),
-            itemBuilder: (context, index) => ItemTile(item: items[index]),
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
+            itemBuilder: (context, index) =>
+                Card(child: ItemTile(item: items[index])),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Large icon with a short message, used for empty lists and errors.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(spacing * 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 64, color: theme.colorScheme.outline),
+            const SizedBox(height: spacing),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -448,7 +617,7 @@ class StatusTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _colors[status] ?? Colors.grey;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(12),
@@ -457,6 +626,7 @@ class StatusTag extends StatelessWidget {
         status,
         style: TextStyle(
           fontSize: 12,
+          fontWeight: FontWeight.w600,
           // Dark text on yellow for readability, white everywhere else.
           color: color == Colors.yellow ? Colors.black : Colors.white,
         ),
