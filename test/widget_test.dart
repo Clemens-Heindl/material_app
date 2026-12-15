@@ -10,13 +10,19 @@ void main() {
       name: 'Kohte',
       category: 'Zelte',
       description: '',
+      location: 'Materialraum',
       status: 'CaEx',
       damage: 1,
     );
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ItemTile(item: item))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
 
     expect(find.text('Kohte'), findsOneWidget);
     expect(find.text('CaEx'), findsOneWidget);
+    expect(find.text('Materialraum'), findsOneWidget);
     expect(find.byIcon(Icons.warning), findsOneWidget);
   });
 }
