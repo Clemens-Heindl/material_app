@@ -564,10 +564,20 @@ class BorrowerChip extends StatelessWidget {
     final textColor = StatusTag.textColorOn(color);
     return InputChip(
       label: Text(borrower),
-      labelStyle: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+      labelStyle: TextStyle(
+        color: textColor,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+      // Small pill shape.
+      shape: const StadiumBorder(),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.only(left: 6),
       backgroundColor: color,
-      side: BorderSide(color: color),
-      deleteIcon: const Icon(Icons.close, size: 16),
+      side: BorderSide.none,
+      deleteIcon: const Icon(Icons.close, size: 14),
       deleteIconColor: textColor,
       deleteButtonTooltipMessage: '$borrower entfernen',
       onDeleted: onDeleted,
@@ -1656,18 +1666,19 @@ class StatusTag extends StatelessWidget {
 
   final String status;
 
-  /// Dark text on yellow for readability, white on every other color.
+  /// Dark text on light colors for readability, white on dark ones.
   static Color textColorOn(Color color) =>
-      color == Colors.yellow ? Colors.black : Colors.white;
+      color.computeLuminance() > 0.4 ? Colors.black87 : Colors.white;
 
+  /// Muted colors per status, used for tags, dots and chips.
   static const Map<String, Color> colors = {
-    'Verfügbar': Colors.grey,
-    'Persönlich': Colors.purple,
-    'Bieber': Colors.brown,
-    'WiWö': Colors.yellow,
-    'GusP': Colors.green,
-    'CaEx': Colors.blue,
-    'RaRo': Colors.red,
+    'Verfügbar': Color(0xFF8A8F8C),
+    'Persönlich': Color(0xFF8E6BAE),
+    'Bieber': Color(0xFF8D6E63),
+    'WiWö': Color(0xFFE3C15A),
+    'GuSp': Color(0xFF5E9E6E),
+    'CaEx': Color(0xFF5B8DB8),
+    'RaRo': Color(0xFFC8615A),
   };
 
   @override

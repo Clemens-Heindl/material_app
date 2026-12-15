@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// The five age groups that can check out material.
-const List<String> ageGroups = ['Bieber', 'WiWö', 'GusP', 'CaEx', 'RaRo'];
+const List<String> ageGroups = ['Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo'];
 
 /// Everyone who can check out material: for personal use or an age group.
 /// These are the options wherever a Stufe is chosen.
