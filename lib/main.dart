@@ -64,7 +64,8 @@ class InventoryApp extends StatelessWidget {
 /// Spacing used for all page padding and gaps between cards.
 const double spacing = 16;
 
-/// Bottom navigation between the full inventory and the age group view.
+/// Bottom navigation between damaged items, the full inventory and the age
+/// group view.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -73,7 +74,8 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _page = 0;
+  // Starts on the inventory, the damage overview is on its left.
+  int _page = 1;
 
   @override
   Widget build(BuildContext context) {
@@ -81,12 +83,17 @@ class _AppShellState extends State<AppShell> {
       // IndexedStack keeps each page's state (e.g. the age group filter).
       body: IndexedStack(
         index: _page,
-        children: const [HomePage(), AgeGroupPage()],
+        children: const [DamagePage(), HomePage(), AgeGroupPage()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _page,
         onDestinationSelected: (page) => setState(() => _page = page),
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.report_problem_outlined),
+            selectedIcon: Icon(Icons.report_problem),
+            label: 'Schäden',
+          ),
           NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
@@ -149,6 +156,61 @@ class HomePage extends StatelessWidget {
     );
     if (name == null || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().addCategory(name));
+  }
+}
+
+/// Every damaged item of all categories, Defekt first, with quick actions
+/// to edit or remove the damage report or to delete the item.
+class DamagePage extends StatefulWidget {
+  const DamagePage({super.key});
+
+  @override
+  State<DamagePage> createState() => _DamagePageState();
+}
+
+class _DamagePageState extends State<DamagePage> {
+  final Stream<List<ItemData>> _items = Firestore().watchAllItems();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Schäden')),
+      body: StreamBuilder<List<ItemData>>(
+        stream: _items,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return EmptyState(
+              icon: Icons.error_outline,
+              text: 'Fehler: ${snapshot.error}',
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final damaged =
+              snapshot.data!.where((item) => item.damage > 0).toList()..sort(
+                (a, b) => a.damage != b.damage
+                    ? b.damage.compareTo(a.damage)
+                    : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              );
+          if (damaged.isEmpty) {
+            return const EmptyState(
+              icon: Icons.check_circle_outline,
+              text: 'Kein beschädigtes Material',
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(spacing),
+            itemCount: damaged.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 8),
+            itemBuilder: (context, index) => Card(
+              color: DamageIcon.backgroundFor(damaged[index].damage),
+              child: ItemTile(item: damaged[index], overview: true),
+            ),
+          );
+        },
+      ),
+    );
   }
 }
 
@@ -1634,12 +1696,54 @@ class EmptyState extends StatelessWidget {
 }
 
 class ItemTile extends StatelessWidget {
-  const ItemTile({super.key, required this.item});
+  const ItemTile({super.key, required this.item, this.overview = false});
 
   final ItemData item;
 
+  /// In the damage overview the category is named and buttons below the
+  /// tile change the damage report, remove it (Behoben) or delete the item.
+  final bool overview;
+
   @override
   Widget build(BuildContext context) {
+    final tile = _buildTile(context);
+    if (!overview) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: () => _editReport(context),
+                icon: const Icon(Icons.edit_note),
+                label: const Text('Ändern'),
+              ),
+              TextButton.icon(
+                onPressed: () => _deleteReport(context),
+                icon: const Icon(Icons.healing_outlined),
+                label: const Text('Behoben'),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () => _delete(context),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Löschen'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTile(BuildContext context) {
     return ListTile(
       leading: DamageIcon(damage: item.damage),
       // Long names and descriptions are cut off so narrow screens stay tidy.
@@ -1648,11 +1752,12 @@ class ItemTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: item.description.isEmpty && item.damage == 0
+      subtitle: item.description.isEmpty && item.damage == 0 && !overview
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (overview) Text(item.category),
                 if (item.description.isNotEmpty)
                   Text(
                     item.description,
