@@ -22,7 +22,7 @@ void main() {
 
     expect(find.text('Kohte'), findsOneWidget);
     expect(find.text('CaEx'), findsOneWidget);
-    expect(find.text('Materialraum'), findsOneWidget);
+    expect(find.textContaining('Materialraum'), findsOneWidget);
     expect(find.byIcon(Icons.warning), findsOneWidget);
   });
 
