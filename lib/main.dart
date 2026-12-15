@@ -490,86 +490,148 @@ class _TransferPageState extends State<TransferPage> {
             listed.isNotEmpty &&
             listed.every((item) => _amountOf(item) == item.quantity);
         final personal = widget.borrower == 'Persönlich';
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(switch ((widget.returning, personal)) {
-              (true, true) => 'Persönliches zurückgeben',
-              (true, false) => 'Von ${widget.borrower} zurückgeben',
-              (false, true) => 'Persönlich ausleihen',
-              (false, false) => 'An ${widget.borrower} ausleihen',
-            }),
-            actions: [
-              if (widget.returning && listed.isNotEmpty)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+        final colors = Theme.of(context).colorScheme;
+        return DefaultTabController(
+          length: _tabs.length,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(switch ((widget.returning, personal)) {
+                (true, true) => 'Persönliches zurückgeben',
+                (true, false) => 'Von ${widget.borrower} zurückgeben',
+                (false, true) => 'Persönlich ausleihen',
+                (false, false) => 'An ${widget.borrower} ausleihen',
+              }),
+              // Compact tabs: the three tent categories and everything else.
+              bottom: TabBar(
+                tabs: [for (final tab in _tabs) Tab(height: 36, text: tab)],
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                labelStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+                labelColor: colors.onPrimary,
+                unselectedLabelColor: colors.onPrimary.withValues(alpha: 0.7),
+                indicatorColor: colors.onPrimary,
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerHeight: 0,
+              ),
+            ),
+            body: switch (snapshot) {
+              AsyncSnapshot(hasError: true) => EmptyState(
+                icon: Icons.error_outline,
+                text: 'Fehler: ${snapshot.error}',
+              ),
+              AsyncSnapshot(hasData: false) => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              _ when listed.isEmpty => EmptyState(
+                icon: Icons.inventory_2_outlined,
+                text: widget.returning
+                    ? '${widget.borrower} hat gerade kein Material'
+                    : 'Gerade ist kein Material verfügbar',
+              ),
+              _ => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Select everything at once, then untick what stays.
+                  if (widget.returning)
+                    CheckboxListTile(
+                      tristate: true,
+                      value: allSelected ? true : (total > 0 ? null : false),
+                      onChanged: (_) => setState(() {
+                        for (final item in listed) {
+                          _amounts[_key(item)] = allSelected
+                              ? 0
+                              : item.quantity;
+                        }
+                      }),
+                      title: const Text('Alle auswählen'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: spacing,
+                      ),
+                    ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        for (final tab in _tabs)
+                          _buildList(_inTab(listed, tab)),
+                      ],
+                    ),
                   ),
-                  onPressed: () => setState(() {
-                    for (final item in listed) {
-                      _amounts[_key(item)] = allSelected ? 0 : item.quantity;
-                    }
-                  }),
-                  child: Text(allSelected ? 'Keine' : 'Alle'),
+                ],
+              ),
+            },
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  spacing,
+                  8,
+                  spacing,
+                  spacing,
                 ),
-            ],
-          ),
-          body: switch (snapshot) {
-            AsyncSnapshot(hasError: true) => EmptyState(
-              icon: Icons.error_outline,
-              text: 'Fehler: ${snapshot.error}',
-            ),
-            AsyncSnapshot(hasData: false) => const Center(
-              child: CircularProgressIndicator(),
-            ),
-            _ when listed.isEmpty => EmptyState(
-              icon: Icons.inventory_2_outlined,
-              text: widget.returning
-                  ? '${widget.borrower} hat gerade kein Material'
-                  : 'Gerade ist kein Material verfügbar',
-            ),
-            _ => ListView.separated(
-              padding: const EdgeInsets.all(spacing),
-              itemCount: listed.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final item = listed[index];
-                return Card(
-                  color: DamageIcon.backgroundFor(item.damage),
-                  child: TransferTile(
-                    item: item,
-                    countLabel: widget.returning ? 'ausgeliehen' : 'verfügbar',
-                    amount: _amountOf(item),
-                    onChanged: (amount) => _setAmount(item, amount),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
                   ),
-                );
-              },
-            ),
-          },
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(spacing, 8, spacing, spacing),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: total == 0 || _saving
-                    ? null
-                    : () => _submit(allItems, listed),
-                icon: Icon(
-                  widget.returning
-                      ? Icons.assignment_return_outlined
-                      : Icons.shopping_basket_outlined,
-                ),
-                label: Text(
-                  total == 0
-                      ? 'Material auswählen'
-                      : widget.returning
-                      ? '${itemCount(total)} zurückgeben'
-                      : '${itemCount(total)} '
-                            '${checkoutTarget(widget.borrower)} ausleihen',
+                  onPressed: total == 0 || _saving
+                      ? null
+                      : () => _submit(allItems, listed),
+                  icon: Icon(
+                    widget.returning
+                        ? Icons.assignment_return_outlined
+                        : Icons.shopping_basket_outlined,
+                  ),
+                  label: Text(
+                    total == 0
+                        ? 'Material auswählen'
+                        : widget.returning
+                        ? '${itemCount(total)} zurückgeben'
+                        : '${itemCount(total)} '
+                              '${checkoutTarget(widget.borrower)} ausleihen',
+                  ),
                 ),
               ),
             ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Tabs: the three tent categories, then all other categories together.
+  static const List<String> _tabs = [...singleItemCategories, 'Restliche'];
+
+  static List<ItemData> _inTab(List<ItemData> items, String tab) => items
+      .where(
+        (item) => tab == _tabs.last
+            ? !singleItemCategories.contains(item.category)
+            : item.category == tab,
+      )
+      .toList();
+
+  Widget _buildList(List<ItemData> items) {
+    if (items.isEmpty) {
+      return EmptyState(
+        icon: Icons.inventory_2_outlined,
+        text: widget.returning
+            ? 'Hier hat ${widget.borrower} nichts ausgeliehen'
+            : 'Hier ist gerade nichts verfügbar',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(spacing),
+      itemCount: items.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return Card(
+          color: DamageIcon.backgroundFor(item.damage),
+          child: TransferTile(
+            item: item,
+            countLabel: widget.returning ? 'ausgeliehen' : 'verfügbar',
+            amount: _amountOf(item),
+            onChanged: (amount) => _setAmount(item, amount),
           ),
         );
       },
