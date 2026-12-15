@@ -672,7 +672,8 @@ class _TransferPageState extends State<TransferPage> {
                   Expanded(
                     child: TabBarView(
                       children: [
-                        for (final tab in tabs) _buildList(_inTab(listed, tab)),
+                        for (final tab in tabs)
+                          _buildList(tab, _inTab(listed, tab)),
                       ],
                     ),
                   ),
@@ -727,7 +728,7 @@ class _TransferPageState extends State<TransferPage> {
       )
       .toList();
 
-  Widget _buildList(List<ItemData> items) {
+  Widget _buildList(String tab, List<ItemData> items) {
     if (items.isEmpty) {
       return EmptyState(
         icon: Icons.inventory_2_outlined,
@@ -749,6 +750,8 @@ class _TransferPageState extends State<TransferPage> {
             countLabel: widget.returning ? 'ausgeliehen' : 'verfügbar',
             amount: _amountOf(item),
             onChanged: (amount) => _setAmount(item, amount),
+            // Only the last tab mixes several categories.
+            showCategory: tab == _tabs.last,
           ),
         );
       },
@@ -765,9 +768,13 @@ class TransferTile extends StatelessWidget {
     required this.countLabel,
     required this.amount,
     required this.onChanged,
+    this.showCategory = true,
   });
 
   final ItemData item;
+
+  /// Off in tabs that hold a single category anyway.
+  final bool showCategory;
 
   /// Shown after the quantity, e.g. "verfügbar" or "ausgeliehen".
   final String countLabel;
@@ -783,7 +790,8 @@ class TransferTile extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (showCategory)
+            Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
           if (item.location.isNotEmpty) LocationText(location: item.location),
           if (!single)
             Text(
@@ -1727,18 +1735,26 @@ class LocationText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          Icons.place_outlined,
-          size: 14,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(location, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-      ],
+    // Inline icon, so the text wraps around nothing and never overflows.
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                Icons.place_outlined,
+                size: 14,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextSpan(text: location),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
@@ -1795,32 +1811,53 @@ class ItemTile extends StatelessWidget {
         tile,
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-          child: OverflowBar(
-            alignment: MainAxisAlignment.end,
-            spacing: 4,
+          // One row of equally wide, compact buttons on every screen size.
+          child: Row(
             children: [
-              TextButton.icon(
+              _quickAction(
+                icon: Icons.edit_note,
+                label: 'Ändern',
                 onPressed: () => _editReport(context),
-                icon: const Icon(Icons.edit_note),
-                label: const Text('Ändern'),
               ),
-              TextButton.icon(
+              _quickAction(
+                icon: Icons.healing_outlined,
+                label: 'Behoben',
                 onPressed: () => _deleteReport(context),
-                icon: const Icon(Icons.healing_outlined),
-                label: const Text('Behoben'),
               ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
+              _quickAction(
+                icon: Icons.delete_outline,
+                label: 'Aussortieren',
+                color: Theme.of(context).colorScheme.error,
                 onPressed: () => _delete(context),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Aussortieren'),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  /// Small button of the damage overview; its text shrinks rather than
+  /// wrapping on narrow screens.
+  Widget _quickAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+    Color? color,
+  }) {
+    return Expanded(
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          iconSize: 18,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+      ),
     );
   }
 
