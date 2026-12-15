@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 
 /// All states an item can be in.
 const List<String> itemStatuses = [
@@ -11,6 +10,9 @@ const List<String> itemStatuses = [
   'CaEx',
   'RaRo',
 ];
+
+/// Categories whose items are single pieces, so their quantity is always 1.
+const List<String> singleItemCategories = ['Zelte', 'Überzelte', 'Zwischenzelte'];
 
 /// Categories that exist by default and are protected by the admin password.
 const List<String> defaultCategories = [
@@ -114,12 +116,8 @@ class Firestore {
         );
   }
 
-  Future<void> addItem(ItemData item) async {
-    try {
-      await _db.collection(item.category).add(item.toMap());
-    } catch (e) {
-      debugPrint('Error adding item: $e');
-    }
+  Future<void> addItem(ItemData item) {
+    return _db.collection(item.category).add(item.toMap());
   }
 }
 
