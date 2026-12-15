@@ -70,8 +70,9 @@ class Firestore {
   /// Renames a category and moves all of its items into the new collection.
   /// Everything happens in one batch so the data never ends up half moved.
   Future<void> renameCategory(String oldName, String newName) async {
-    final categories =
-        List<String>.from((await _categoriesDoc.get()).data()?['categories']);
+    final data = (await _categoriesDoc.get()).data()!;
+    final categories = List<String>.from(data['categories']);
+    final essentials = List<String>.from(data['essentials'] ?? const []);
     final items = await _db.collection(oldName).get();
     final batch = _db.batch();
     for (final doc in items.docs) {
@@ -80,7 +81,13 @@ class Firestore {
     }
     // Keep the category at its position in the list.
     categories[categories.indexOf(oldName)] = newName;
-    batch.update(_categoriesDoc, {'categories': categories});
+    // An essential category stays essential under its new name.
+    final essentialIndex = essentials.indexOf(oldName);
+    if (essentialIndex != -1) essentials[essentialIndex] = newName;
+    batch.update(_categoriesDoc, {
+      'categories': categories,
+      'essentials': essentials,
+    });
     await batch.commit();
   }
 
@@ -93,6 +100,7 @@ class Firestore {
     }
     batch.update(_categoriesDoc, {
       'categories': FieldValue.arrayRemove([name]),
+      'essentials': FieldValue.arrayRemove([name]),
     });
     await batch.commit();
   }
