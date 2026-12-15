@@ -5,8 +5,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// The five age groups that can check out material.
 const List<String> ageGroups = ['Bieber', 'WiWö', 'GusP', 'CaEx', 'RaRo'];
 
+/// Everyone who can check out material: for personal use or an age group.
+/// These are the options wherever a Stufe is chosen.
+const List<String> borrowers = ['Persönlich', ...ageGroups];
+
 /// All states an item can be in.
-const List<String> itemStatuses = ['Verfügbar', 'Persönlich', ...ageGroups];
+const List<String> itemStatuses = ['Verfügbar', ...borrowers];
 
 /// Damage states: no report means 0, a report sets 1 or 2.
 const Map<int, String> damageLabels = {
