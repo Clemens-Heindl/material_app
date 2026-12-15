@@ -1,15 +1,12 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// The five age groups that can check out material.
+const List<String> ageGroups = ['Bieber', 'WiWö', 'GusP', 'CaEx', 'RaRo'];
+
 /// All states an item can be in.
-const List<String> itemStatuses = [
-  'Verfügbar',
-  'Persönlich',
-  'Bieber',
-  'WiWö',
-  'GusP',
-  'CaEx',
-  'RaRo',
-];
+const List<String> itemStatuses = ['Verfügbar', 'Persönlich', ...ageGroups];
 
 /// Damage states: no report means 0, a report sets 1 or 2.
 const Map<int, String> damageLabels = {
@@ -130,6 +127,38 @@ class Firestore {
               .map((doc) => ItemData.fromMap(doc.id, category, doc.data()))
               .toList(),
         );
+  }
+
+  /// Live items of several categories at once, keyed by category.
+  /// Emits once every category delivered its first snapshot, then on
+  /// every change in any of them.
+  Stream<Map<String, List<ItemData>>> watchItemsOfCategories(
+    List<String> categories,
+  ) {
+    final latest = <String, List<ItemData>>{};
+    final subscriptions = <StreamSubscription<List<ItemData>>>[];
+    late final StreamController<Map<String, List<ItemData>>> controller;
+    controller = StreamController(
+      onListen: () {
+        if (categories.isEmpty) controller.add({});
+        for (final category in categories) {
+          subscriptions.add(
+            watchItems(category).listen((items) {
+              latest[category] = items;
+              if (latest.length == categories.length) {
+                controller.add(Map.of(latest));
+              }
+            }, onError: controller.addError),
+          );
+        }
+      },
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+      },
+    );
+    return controller.stream;
   }
 
   Future<void> addItem(ItemData item) {
