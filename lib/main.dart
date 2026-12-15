@@ -162,7 +162,7 @@ class AgeGroupPage extends StatefulWidget {
 }
 
 class _AgeGroupPageState extends State<AgeGroupPage> {
-  final Set<String> _selected = {...ageGroups};
+  final Set<String> _selected = {...borrowers};
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +191,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final group in ageGroups)
+                for (final group in borrowers)
                   FilterChip(
                     label: Text(group),
                     showCheckmark: false,
@@ -289,8 +289,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          '${total == 1 ? '1 Gegenstand' : '$total Gegenstände'} '
-          'an $ageGroup ausgeliehen',
+          '${itemCount(total)} ${checkoutTarget(ageGroup)} ausgeliehen',
         ),
       ),
     );
@@ -327,7 +326,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final group in ageGroups)
+                    for (final group in borrowers)
                       ChoiceChip(
                         label: Text(group),
                         showCheckmark: false,
@@ -387,8 +386,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ? 'Bitte eine Stufe wählen'
                       : total == 0
                       ? 'Material auswählen'
-                      : '${total == 1 ? '1 Gegenstand' : '$total Gegenstände'} '
-                            'an $_ageGroup ausleihen',
+                      : '${itemCount(total)} '
+                            '${checkoutTarget(_ageGroup!)} ausleihen',
                 ),
               ),
             ),
@@ -467,6 +466,15 @@ class CheckoutTile extends StatelessWidget {
     );
   }
 }
+
+/// "1 Gegenstand" or "N Gegenstände".
+String itemCount(int count) =>
+    count == 1 ? '1 Gegenstand' : '$count Gegenstände';
+
+/// Who material is checked out to, as used in "… an CaEx ausleihen" or
+/// "… persönlich ausleihen".
+String checkoutTarget(String borrower) =>
+    borrower == 'Persönlich' ? 'persönlich' : 'an $borrower';
 
 /// Small circle in an age group's color.
 class AgeGroupDot extends StatelessWidget {
@@ -1010,7 +1018,7 @@ class CategoryPage extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       // Keep the age group order instead of selection order.
-                      ageGroups.where(statuses.contains).join(', '),
+                      borrowers.where(statuses.contains).join(', '),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onPrimary,
                       ),
