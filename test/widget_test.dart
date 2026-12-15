@@ -44,4 +44,28 @@ void main() {
     expect(find.text('Teller'), findsOneWidget);
     expect(item.countedQuantity, 1);
   });
+
+  testWidgets('Tapping an ItemTile shows long texts in full', (tester) async {
+    final item = ItemData(
+      name: 'Lampenöl, Impregnierzeug, kleine Gaskartuschen und noch mehr',
+      category: 'Sonstiges',
+      description: '',
+      location: 'M05-2',
+      status: 'Verfügbar',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
+    Text name() => tester.widget<Text>(find.text(item.name));
+
+    expect(name().maxLines, 1);
+    await tester.tap(find.text(item.name));
+    await tester.pump();
+    expect(name().maxLines, isNull);
+    await tester.tap(find.text(item.name));
+    await tester.pump();
+    expect(name().maxLines, 1);
+  });
 }
