@@ -168,6 +168,18 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Material der Stufen')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => CheckoutPage(
+              // Preselect the age group if the filter shows only one.
+              initialAgeGroup: _selected.length == 1 ? _selected.single : null,
+            ),
+          ),
+        ),
+        icon: const Icon(Icons.shopping_basket_outlined),
+        label: const Text('Ausleihen'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -183,14 +195,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
                   FilterChip(
                     label: Text(group),
                     showCheckmark: false,
-                    avatar: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: StatusTag.colors[group],
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+                    avatar: AgeGroupDot(ageGroup: group),
                     selected: _selected.contains(group),
                     onSelected: (selected) => setState(
                       () => selected
@@ -227,6 +232,256 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Lets an age group pick available items and check them out at once.
+/// Single items are ticked, items with a quantity get a counter.
+class CheckoutPage extends StatefulWidget {
+  const CheckoutPage({super.key, this.initialAgeGroup});
+
+  final String? initialAgeGroup;
+
+  @override
+  State<CheckoutPage> createState() => _CheckoutPageState();
+}
+
+class _CheckoutPageState extends State<CheckoutPage> {
+  final Stream<List<ItemData>> _items = Firestore().watchAllItems();
+  late String? _ageGroup = widget.initialAgeGroup;
+
+  /// Chosen amount per item, keyed by [_key].
+  final Map<String, int> _amounts = {};
+  bool _saving = false;
+
+  static String _key(ItemData item) => '${item.category}/${item.id}';
+
+  /// Chosen amount, never more than currently available.
+  int _amountOf(ItemData item) =>
+      (_amounts[_key(item)] ?? 0).clamp(0, item.quantity);
+
+  void _setAmount(ItemData item, int amount) =>
+      setState(() => _amounts[_key(item)] = amount);
+
+  Future<void> _checkOut(
+    List<ItemData> allItems,
+    List<ItemData> available,
+  ) async {
+    final ageGroup = _ageGroup!;
+    final amounts = {
+      for (final item in available)
+        if (_amountOf(item) > 0) item: _amountOf(item),
+    };
+    final total = amounts.values.fold(0, (sum, amount) => sum + amount);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    final success = await runWithErrorMessage(
+      context,
+      () => Firestore().checkOut(amounts, ageGroup, allItems),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!success) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          '${total == 1 ? '1 Gegenstand' : '$total Gegenstände'} '
+          'an $ageGroup ausgeliehen',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<ItemData>>(
+      stream: _items,
+      builder: (context, snapshot) {
+        final allItems = snapshot.data ?? const <ItemData>[];
+        // Functional items first, then by name.
+        final available =
+            allItems.where((item) => item.status == itemStatuses.first).toList()
+              ..sort(
+                (a, b) => a.damage != b.damage
+                    ? a.damage.compareTo(b.damage)
+                    : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              );
+        final total = available.fold(0, (sum, item) => sum + _amountOf(item));
+        return Scaffold(
+          appBar: AppBar(title: const Text('Material ausleihen')),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  spacing,
+                  spacing,
+                  spacing,
+                  0,
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final group in ageGroups)
+                      ChoiceChip(
+                        label: Text(group),
+                        showCheckmark: false,
+                        avatar: AgeGroupDot(ageGroup: group),
+                        selected: _ageGroup == group,
+                        onSelected: (_) => setState(() => _ageGroup = group),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: switch (snapshot) {
+                  AsyncSnapshot(hasError: true) => EmptyState(
+                    icon: Icons.error_outline,
+                    text: 'Fehler: ${snapshot.error}',
+                  ),
+                  AsyncSnapshot(hasData: false) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                  _ when available.isEmpty => const EmptyState(
+                    icon: Icons.inventory_2_outlined,
+                    text: 'Gerade ist kein Material verfügbar',
+                  ),
+                  _ => ListView.separated(
+                    padding: const EdgeInsets.all(spacing),
+                    itemCount: available.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = available[index];
+                      return Card(
+                        child: CheckoutTile(
+                          item: item,
+                          amount: _amountOf(item),
+                          onChanged: (amount) => _setAmount(item, amount),
+                        ),
+                      );
+                    },
+                  ),
+                },
+              ),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(spacing, 8, spacing, spacing),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: _ageGroup == null || total == 0 || _saving
+                    ? null
+                    : () => _checkOut(allItems, available),
+                icon: const Icon(Icons.shopping_basket_outlined),
+                label: Text(
+                  _ageGroup == null
+                      ? 'Bitte eine Stufe wählen'
+                      : total == 0
+                      ? 'Material auswählen'
+                      : '${total == 1 ? '1 Gegenstand' : '$total Gegenstände'} '
+                            'an $_ageGroup ausleihen',
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One available item in the checkout list: a checkbox for single items,
+/// a minus/plus counter for items with a quantity.
+class CheckoutTile extends StatelessWidget {
+  const CheckoutTile({
+    super.key,
+    required this.item,
+    required this.amount,
+    required this.onChanged,
+  });
+
+  final ItemData item;
+  final int amount;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final single = item.quantity == 1;
+    return ListTile(
+      leading: DamageIcon(damage: item.damage),
+      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (!single) Text('${item.quantity} verfügbar'),
+          if (item.damage > 0)
+            Text(
+              '${damageLabels[item.damage]}: ${item.damageDescription}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: DamageIcon.colorFor(item.damage)),
+            ),
+        ],
+      ),
+      onTap: single ? () => onChanged(amount == 1 ? 0 : 1) : null,
+      trailing: single
+          ? Checkbox(
+              value: amount == 1,
+              onChanged: (checked) => onChanged(checked! ? 1 : 0),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Weniger',
+                  onPressed: amount > 0 ? () => onChanged(amount - 1) : null,
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '$amount',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Mehr',
+                  onPressed: amount < item.quantity
+                      ? () => onChanged(amount + 1)
+                      : null,
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Small circle in an age group's color.
+class AgeGroupDot extends StatelessWidget {
+  const AgeGroupDot({super.key, required this.ageGroup});
+
+  final String ageGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: StatusTag.colors[ageGroup],
+        shape: BoxShape.circle,
       ),
     );
   }
@@ -343,15 +598,18 @@ class CategoryGrid extends StatelessWidget {
 }
 
 /// Runs a Firestore action and shows a German error message if it fails.
-Future<void> runWithErrorMessage(
+/// Returns whether the action succeeded.
+Future<bool> runWithErrorMessage(
   BuildContext context,
   Future<void> Function() action,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     await action();
+    return true;
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Fehler: $e')));
+    return false;
   }
 }
 
