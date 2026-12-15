@@ -952,15 +952,34 @@ class CategoryCard extends StatelessWidget {
                     child: StreamBuilder<List<ItemData>>(
                       stream: Firestore().watchItems(category),
                       builder: (context, snapshot) {
-                        final count = (snapshot.data ?? const [])
-                            .where(
-                              (item) => statuses?.contains(item.status) ?? true,
-                            )
-                            .fold<int>(0, (sum, item) => sum + item.quantity);
-                        return Text(
-                          count == 1 ? '1 Gegenstand' : '$count Gegenstände',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                        final items = (snapshot.data ?? const []).where(
+                          (item) => statuses?.contains(item.status) ?? true,
+                        );
+                        // Pieces per damage state, shown next to its icon.
+                        int countOf(int damage) => items
+                            .where((item) => item.damage == damage)
+                            .fold(0, (sum, item) => sum + item.quantity);
+                        // Shrinks instead of overflowing on large counts.
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              for (final damage in damageLabels.keys) ...[
+                                Tooltip(
+                                  message: damageLabels[damage]!,
+                                  child: DamageIcon(damage: damage, size: 16),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${countOf(damage)}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ],
+                            ],
                           ),
                         );
                       },
@@ -1778,9 +1797,10 @@ class _DamageReportDialogState extends State<DamageReportDialog> {
 
 /// Green tick (0), orange warning (1) or red prohibited sign (2).
 class DamageIcon extends StatelessWidget {
-  const DamageIcon({super.key, required this.damage});
+  const DamageIcon({super.key, required this.damage, this.size});
 
   final int damage;
+  final double? size;
 
   /// Color of a damage state, also used for the damage report text.
   /// Background tint of an item card in a damage state, or null for the
@@ -1804,7 +1824,7 @@ class DamageIcon extends StatelessWidget {
       2 => Icons.block,
       _ => Icons.check_circle,
     };
-    return Icon(icon, color: colorFor(damage));
+    return Icon(icon, color: colorFor(damage), size: size);
   }
 }
 
