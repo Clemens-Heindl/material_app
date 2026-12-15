@@ -194,11 +194,16 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
                 if (_selected.length < borrowers.length)
                   PopupMenuButton<String>(
                     tooltip: 'Stufe hinzufügen',
-                    icon: const Icon(Icons.add),
+                    // Same height as the compact tags next to it.
+                    icon: const Icon(Icons.add, size: 16),
+                    padding: EdgeInsets.zero,
                     style: IconButton.styleFrom(
                       backgroundColor: Theme.of(context)
                           .colorScheme
                           .secondaryContainer,
+                      fixedSize: const Size.square(28),
+                      minimumSize: const Size.square(28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onSelected: (group) => setState(() => _selected.add(group)),
                     itemBuilder: (context) => [
