@@ -169,26 +169,31 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Material der Stufen')),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'return',
-            onPressed: () => _startReturn(context),
-            backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-            foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
-            icon: const Icon(Icons.assignment_return_outlined),
-            label: const Text('Zurückgeben'),
-          ),
-          const SizedBox(height: 12),
-          FloatingActionButton.extended(
-            heroTag: 'checkout',
-            onPressed: () => _startCheckout(context),
-            icon: const Icon(Icons.shopping_basket_outlined),
-            label: const Text('Ausleihen'),
-          ),
-        ],
+      // Return on the left, checkout on the right.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: spacing),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'return',
+              onPressed: () => _startReturn(context),
+              backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+              foregroundColor: Theme.of(context)
+                  .colorScheme
+                  .onSecondaryContainer,
+              icon: const Icon(Icons.assignment_return_outlined),
+              label: const Text('Zurückgeben'),
+            ),
+            FloatingActionButton.extended(
+              heroTag: 'checkout',
+              onPressed: () => _startCheckout(context),
+              icon: const Icon(Icons.shopping_basket_outlined),
+              label: const Text('Ausleihen'),
+            ),
+          ],
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
