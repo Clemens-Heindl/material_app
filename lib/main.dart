@@ -276,15 +276,18 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
     );
   }
 
-  Future<String?> _pickBorrower(BuildContext context, {bool withAll = false}) {
+  Future<String?> _pickBorrower(
+    BuildContext context, {
+    bool returning = false,
+  }) {
     return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       // Size to the content instead of the default 9/16 of the screen.
       isScrollControlled: true,
       builder: (context) => BorrowerPicker(
-        title: withAll ? 'Wer gibt zurück?' : 'Für wen wird ausgeliehen?',
-        withAll: withAll,
+        title: returning ? 'Wer gibt zurück?' : 'Für wen wird ausgeliehen?',
+        returning: returning,
       ),
     );
   }
@@ -304,7 +307,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   /// Asks who returns material first, then opens the list of what they have.
   /// "Alle" returns everything from everyone after the admin password.
   Future<void> _startReturn(BuildContext context) async {
-    final borrower = await _pickBorrower(context, withAll: true);
+    final borrower = await _pickBorrower(context, returning: true);
     if (borrower == null || !context.mounted) return;
     if (borrower == BorrowerPicker.all) {
       final unlocked = await showDialog<bool>(
@@ -339,18 +342,46 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
 /// Bottom sheet listing Persönlich and the age groups; returns the chosen
 /// one, or [all] for the admin option to return everything.
 class BorrowerPicker extends StatelessWidget {
-  const BorrowerPicker({super.key, required this.title, this.withAll = false});
+  const BorrowerPicker({
+    super.key,
+    required this.title,
+    this.returning = false,
+  });
 
   final String title;
 
-  /// Whether to offer the admin option [all].
-  final bool withAll;
+  /// When returning, only borrowers that currently have items are listed,
+  /// plus the admin option [all].
+  final bool returning;
 
   /// Returned when the admin option for everyone was chosen.
   static const String all = 'Alle';
 
   @override
   Widget build(BuildContext context) {
+    if (!returning) return _buildList(context, borrowers);
+    return StreamBuilder<List<ItemData>>(
+      stream: Firestore().watchAllItems(),
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        if (items == null) {
+          return snapshot.hasError
+              ? EmptyState(
+                  icon: Icons.error_outline,
+                  text: 'Fehler: ${snapshot.error}',
+                )
+              : const Padding(
+                  padding: EdgeInsets.all(spacing * 2),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+        }
+        final statuses = {for (final item in items) item.status};
+        return _buildList(context, borrowers.where(statuses.contains).toList());
+      },
+    );
+  }
+
+  Widget _buildList(BuildContext context, List<String> shown) {
     // Scrolls on very small screens instead of overflowing.
     return SafeArea(
       child: SingleChildScrollView(
@@ -362,7 +393,18 @@ class BorrowerPicker extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(spacing, 0, spacing, 8),
               child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),
-            for (final borrower in borrowers)
+            if (shown.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing,
+                  vertical: spacing * 2,
+                ),
+                child: Text(
+                  'Gerade ist kein Material ausgeliehen',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            for (final borrower in shown)
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
                 leading: CircleAvatar(
@@ -378,7 +420,7 @@ class BorrowerPicker extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
-            if (withAll) ...[
+            if (returning && shown.isNotEmpty) ...[
               const Divider(),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
