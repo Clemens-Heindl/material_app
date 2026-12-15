@@ -25,4 +25,23 @@ void main() {
     expect(find.text('Materialraum'), findsOneWidget);
     expect(find.byIcon(Icons.warning), findsOneWidget);
   });
+
+  testWidgets('ItemTile marks unlimited items', (tester) async {
+    final item = ItemData(
+      name: 'Teller',
+      category: 'Kochutensilien',
+      description: '',
+      location: 'G02-5',
+      status: 'Verfügbar',
+      quantity: 0,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
+
+    expect(find.text('∞ Teller'), findsOneWidget);
+    expect(item.countedQuantity, 1);
+  });
 }
