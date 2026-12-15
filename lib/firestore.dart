@@ -196,7 +196,10 @@ class Firestore {
   /// part of it is split off into a second entry. If [target] already holds
   /// the changed state, the amount is added to it instead, so the same item
   /// never appears twice in the same state.
-  void _moveAmount(
+  ///
+  /// Returns the entry that holds the changed state if this created it,
+  /// so later moves in the same batch can merge into it.
+  ItemData? _moveAmount(
     WriteBatch batch,
     ItemData item,
     int amount,
@@ -205,9 +208,12 @@ class Firestore {
   ) {
     final collection = _db.collection(item.category);
     final source = collection.doc(item.id);
+    ItemData changedEntry(String id) =>
+        ItemData.fromMap(id, item.category, {...item.toMap(), ...changes});
     if (amount >= item.quantity) {
       if (target == null) {
         batch.update(source, changes);
+        return changedEntry(item.id);
       } else {
         batch.update(collection.doc(target.id), {
           'quantity': FieldValue.increment(item.quantity),
@@ -217,37 +223,75 @@ class Firestore {
     } else {
       batch.update(source, {'quantity': FieldValue.increment(-amount)});
       if (target == null) {
-        batch.set(collection.doc(), {
-          ...item.toMap(),
-          ...changes,
-          'quantity': amount,
-        });
+        final created = collection.doc();
+        batch.set(created, {...item.toMap(), ...changes, 'quantity': amount});
+        return changedEntry(created.id);
       } else {
         batch.update(collection.doc(target.id), {
           'quantity': FieldValue.increment(amount),
         });
       }
     }
+    return null;
   }
 
-  /// Checks out the given amount of each item to [ageGroup] in one batch,
-  /// splitting and merging entries as described in [_moveAmount].
-  /// [allItems] are the current items used to find entries to merge into.
+  /// Gives the given amount of each item the new [status] in one batch,
+  /// splitting and merging entries as described in [_moveAmount]. Entries
+  /// created along the way are merge targets too, so moving several entries
+  /// of the same item ends up in one entry. [allItems] are the current items
+  /// used to find entries to merge into.
+  Future<void> _changeStatus(
+    Map<ItemData, int> amounts,
+    String status,
+    List<ItemData> allItems,
+  ) {
+    final batch = _db.batch();
+    final known = [...allItems];
+    amounts.forEach((item, amount) {
+      final target = known
+          .where(
+            (other) =>
+                other.id != item.id &&
+                other.status == status &&
+                other.isSameKindAs(item),
+          )
+          .firstOrNull;
+      final created = _moveAmount(batch, item, amount, {
+        'status': status,
+      }, target);
+      if (created != null) known.add(created);
+    });
+    return batch.commit();
+  }
+
+  /// Checks out the given amount of each item to [ageGroup].
   Future<void> checkOut(
     Map<ItemData, int> amounts,
     String ageGroup,
     List<ItemData> allItems,
-  ) {
-    final batch = _db.batch();
-    amounts.forEach((item, amount) {
-      final target = allItems
-          .where(
-            (other) => other.status == ageGroup && other.isSameKindAs(item),
-          )
-          .firstOrNull;
-      _moveAmount(batch, item, amount, {'status': ageGroup}, target);
-    });
-    return batch.commit();
+  ) => _changeStatus(amounts, ageGroup, allItems);
+
+  /// Returns the given amount of each item, making it available again and
+  /// merging it back into the available entry of the same item.
+  Future<void> returnItems(
+    Map<ItemData, int> amounts,
+    List<ItemData> allItems,
+  ) => _changeStatus(amounts, itemStatuses.first, allItems);
+
+  /// Returns every checked out item of every borrower at once.
+  Future<void> returnAll() async {
+    final categories = List<String>.from(
+      (await _categoriesDoc.get()).data()?['categories'] ?? const [],
+    );
+    final allItems = [
+      for (final category in categories)
+        for (final doc in (await _db.collection(category).get()).docs)
+          ItemData.fromMap(doc.id, category, doc.data()),
+    ];
+    await returnItems({
+      for (final item in allItems)
+        if (item.status != itemStatuses.first) item: item.quantity,
+    }, allItems);
   }
 
   Future<void> addItem(ItemData item) {

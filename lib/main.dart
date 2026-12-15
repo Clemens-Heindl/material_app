@@ -117,6 +117,7 @@ class HomePage extends StatelessWidget {
           floatingActionButton: categories == null
               ? null
               : FloatingActionButton.extended(
+                  heroTag: 'addCategory',
                   onPressed: () => _addCategory(context, categories),
                   icon: const Icon(Icons.add),
                   label: const Text('Kategorie'),
@@ -168,10 +169,26 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Material der Stufen')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _startCheckout(context),
-        icon: const Icon(Icons.shopping_basket_outlined),
-        label: const Text('Ausleihen'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'return',
+            onPressed: () => _startReturn(context),
+            backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+            foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+            icon: const Icon(Icons.assignment_return_outlined),
+            label: const Text('Zurückgeben'),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            heroTag: 'checkout',
+            onPressed: () => _startCheckout(context),
+            icon: const Icon(Icons.shopping_basket_outlined),
+            label: const Text('Ausleihen'),
+          ),
+        ],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -254,25 +271,78 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
     );
   }
 
-  /// Asks who checks out material first, then opens the item list for them.
-  Future<void> _startCheckout(BuildContext context) async {
-    final borrower = await showModalBottomSheet<String>(
+  Future<String?> _pickBorrower(BuildContext context, {bool withAll = false}) {
+    return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       // Size to the content instead of the default 9/16 of the screen.
       isScrollControlled: true,
-      builder: (context) => const BorrowerPicker(),
+      builder: (context) => BorrowerPicker(
+        title: withAll ? 'Wer gibt zurück?' : 'Für wen wird ausgeliehen?',
+        withAll: withAll,
+      ),
     );
+  }
+
+  /// Asks who checks out material first, then opens the item list for them.
+  Future<void> _startCheckout(BuildContext context) async {
+    final borrower = await _pickBorrower(context);
     if (borrower == null || !context.mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => CheckoutPage(ageGroup: borrower)),
+      MaterialPageRoute(
+        builder: (context) =>
+            TransferPage(borrower: borrower, returning: false),
+      ),
+    );
+  }
+
+  /// Asks who returns material first, then opens the list of what they have.
+  /// "Alle" returns everything from everyone after the admin password.
+  Future<void> _startReturn(BuildContext context) async {
+    final borrower = await _pickBorrower(context, withAll: true);
+    if (borrower == null || !context.mounted) return;
+    if (borrower == BorrowerPicker.all) {
+      final unlocked = await showDialog<bool>(
+        context: context,
+        builder: (context) => const AdminPasswordDialog(
+          message:
+              'Damit wird sämtliches ausgeliehene Material aller Stufen '
+              'zurückgegeben.',
+        ),
+      );
+      if (unlocked != true || !context.mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final success = await runWithErrorMessage(
+        context,
+        () => Firestore().returnAll(),
+      );
+      if (success) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Alles Material wurde zurückgegeben')),
+        );
+      }
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => TransferPage(borrower: borrower, returning: true),
+      ),
     );
   }
 }
 
-/// Bottom sheet listing Persönlich and the age groups; returns the chosen one.
+/// Bottom sheet listing Persönlich and the age groups; returns the chosen
+/// one, or [all] for the admin option to return everything.
 class BorrowerPicker extends StatelessWidget {
-  const BorrowerPicker({super.key});
+  const BorrowerPicker({super.key, required this.title, this.withAll = false});
+
+  final String title;
+
+  /// Whether to offer the admin option [all].
+  final bool withAll;
+
+  /// Returned when the admin option for everyone was chosen.
+  static const String all = 'Alle';
 
   @override
   Widget build(BuildContext context) {
@@ -285,10 +355,7 @@ class BorrowerPicker extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(spacing, 0, spacing, 8),
-              child: Text(
-                'Für wen wird ausgeliehen?',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
             ),
             for (final borrower in borrowers)
               ListTile(
@@ -306,6 +373,23 @@ class BorrowerPicker extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
+            if (withAll) ...[
+              const Divider(),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
+                leading: CircleAvatar(
+                  backgroundColor: Theme.of(context).colorScheme.errorContainer,
+                  foregroundColor: Theme.of(context)
+                      .colorScheme
+                      .onErrorContainer,
+                  child: const Icon(Icons.admin_panel_settings_outlined),
+                ),
+                title: const Text('Alle'),
+                subtitle: const Text('Alles von allen zurückgeben (Admin)'),
+                trailing: const Icon(Icons.lock_outline),
+                onTap: () => Navigator.of(context).pop(all),
+              ),
+            ],
             const SizedBox(height: 8),
           ],
         ),
@@ -314,19 +398,24 @@ class BorrowerPicker extends StatelessWidget {
   }
 }
 
-/// Lets an age group (or someone personally) pick available items and check
-/// them out at once. Single items are ticked, items with a quantity get a
-/// counter.
-class CheckoutPage extends StatefulWidget {
-  const CheckoutPage({super.key, required this.ageGroup});
+/// Lets a borrower (an age group or Persönlich) pick items and check them
+/// out, or, when [returning], pick from what they have and return it.
+/// Single items are ticked, items with a quantity get a counter.
+class TransferPage extends StatefulWidget {
+  const TransferPage({
+    super.key,
+    required this.borrower,
+    required this.returning,
+  });
 
-  final String ageGroup;
+  final String borrower;
+  final bool returning;
 
   @override
-  State<CheckoutPage> createState() => _CheckoutPageState();
+  State<TransferPage> createState() => _TransferPageState();
 }
 
-class _CheckoutPageState extends State<CheckoutPage> {
+class _TransferPageState extends State<TransferPage> {
   final Stream<List<ItemData>> _items = Firestore().watchAllItems();
 
   /// Chosen amount per item, keyed by [_key].
@@ -342,13 +431,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
   void _setAmount(ItemData item, int amount) =>
       setState(() => _amounts[_key(item)] = amount);
 
-  Future<void> _checkOut(
-    List<ItemData> allItems,
-    List<ItemData> available,
-  ) async {
-    final ageGroup = widget.ageGroup;
+  /// Who the listed items currently belong to.
+  String get _listedStatus =>
+      widget.returning ? widget.borrower : itemStatuses.first;
+
+  Future<void> _submit(List<ItemData> allItems, List<ItemData> listed) async {
+    final borrower = widget.borrower;
     final amounts = {
-      for (final item in available)
+      for (final item in listed)
         if (_amountOf(item) > 0) item: _amountOf(item),
     };
     final total = amounts.values.fold(0, (sum, amount) => sum + amount);
@@ -357,7 +447,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
     setState(() => _saving = true);
     final success = await runWithErrorMessage(
       context,
-      () => Firestore().checkOut(amounts, ageGroup, allItems),
+      () => widget.returning
+          ? Firestore().returnItems(amounts, allItems)
+          : Firestore().checkOut(amounts, borrower, allItems),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -366,7 +458,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          '${itemCount(total)} ${checkoutTarget(ageGroup)} ausgeliehen',
+          widget.returning
+              ? '${itemCount(total)} zurückgegeben'
+              : '${itemCount(total)} ${checkoutTarget(borrower)} ausgeliehen',
         ),
       ),
     );
@@ -379,21 +473,40 @@ class _CheckoutPageState extends State<CheckoutPage> {
       builder: (context, snapshot) {
         final allItems = snapshot.data ?? const <ItemData>[];
         // Functional items first, then by name.
-        final available =
-            allItems.where((item) => item.status == itemStatuses.first).toList()
+        final listed =
+            allItems.where((item) => item.status == _listedStatus).toList()
               ..sort(
                 (a, b) => a.damage != b.damage
                     ? a.damage.compareTo(b.damage)
                     : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
               );
-        final total = available.fold(0, (sum, item) => sum + _amountOf(item));
+        final total = listed.fold(0, (sum, item) => sum + _amountOf(item));
+        final allSelected =
+            listed.isNotEmpty &&
+            listed.every((item) => _amountOf(item) == item.quantity);
+        final personal = widget.borrower == 'Persönlich';
         return Scaffold(
           appBar: AppBar(
-            title: Text(
-              widget.ageGroup == 'Persönlich'
-                  ? 'Persönlich ausleihen'
-                  : 'An ${widget.ageGroup} ausleihen',
-            ),
+            title: Text(switch ((widget.returning, personal)) {
+              (true, true) => 'Persönliches zurückgeben',
+              (true, false) => 'Von ${widget.borrower} zurückgeben',
+              (false, true) => 'Persönlich ausleihen',
+              (false, false) => 'An ${widget.borrower} ausleihen',
+            }),
+            actions: [
+              if (widget.returning && listed.isNotEmpty)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  ),
+                  onPressed: () => setState(() {
+                    for (final item in listed) {
+                      _amounts[_key(item)] = allSelected ? 0 : item.quantity;
+                    }
+                  }),
+                  child: Text(allSelected ? 'Keine' : 'Alle'),
+                ),
+            ],
           ),
           body: switch (snapshot) {
             AsyncSnapshot(hasError: true) => EmptyState(
@@ -403,20 +516,23 @@ class _CheckoutPageState extends State<CheckoutPage> {
             AsyncSnapshot(hasData: false) => const Center(
               child: CircularProgressIndicator(),
             ),
-            _ when available.isEmpty => const EmptyState(
+            _ when listed.isEmpty => EmptyState(
               icon: Icons.inventory_2_outlined,
-              text: 'Gerade ist kein Material verfügbar',
+              text: widget.returning
+                  ? '${widget.borrower} hat gerade kein Material'
+                  : 'Gerade ist kein Material verfügbar',
             ),
             _ => ListView.separated(
               padding: const EdgeInsets.all(spacing),
-              itemCount: available.length,
+              itemCount: listed.length,
               separatorBuilder: (context, index) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
-                final item = available[index];
+                final item = listed[index];
                 return Card(
                   color: DamageIcon.backgroundFor(item.damage),
-                  child: CheckoutTile(
+                  child: TransferTile(
                     item: item,
+                    countLabel: widget.returning ? 'ausgeliehen' : 'verfügbar',
                     amount: _amountOf(item),
                     onChanged: (amount) => _setAmount(item, amount),
                   ),
@@ -433,13 +549,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 onPressed: total == 0 || _saving
                     ? null
-                    : () => _checkOut(allItems, available),
-                icon: const Icon(Icons.shopping_basket_outlined),
+                    : () => _submit(allItems, listed),
+                icon: Icon(
+                  widget.returning
+                      ? Icons.assignment_return_outlined
+                      : Icons.shopping_basket_outlined,
+                ),
                 label: Text(
                   total == 0
                       ? 'Material auswählen'
+                      : widget.returning
+                      ? '${itemCount(total)} zurückgeben'
                       : '${itemCount(total)} '
-                            '${checkoutTarget(widget.ageGroup)} ausleihen',
+                            '${checkoutTarget(widget.borrower)} ausleihen',
                 ),
               ),
             ),
@@ -450,17 +572,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 }
 
-/// One available item in the checkout list: a checkbox for single items,
+/// One item in the checkout or return list: a checkbox for single items,
 /// a minus/plus counter for items with a quantity.
-class CheckoutTile extends StatelessWidget {
-  const CheckoutTile({
+class TransferTile extends StatelessWidget {
+  const TransferTile({
     super.key,
     required this.item,
+    required this.countLabel,
     required this.amount,
     required this.onChanged,
   });
 
   final ItemData item;
+
+  /// Shown after the quantity, e.g. "verfügbar" or "ausgeliehen".
+  final String countLabel;
   final int amount;
   final ValueChanged<int> onChanged;
 
@@ -474,7 +600,7 @@ class CheckoutTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (!single) Text('${item.quantity} verfügbar'),
+          if (!single) Text('${item.quantity} $countLabel'),
           if (item.damage > 0)
             Text(
               '${damageLabels[item.damage]}: ${item.damageDescription}',
@@ -975,7 +1101,15 @@ class ConfirmDeleteDialog extends StatelessWidget {
 /// Asks for the admin password and returns true once it was entered
 /// correctly, or null when cancelled.
 class AdminPasswordDialog extends StatefulWidget {
-  const AdminPasswordDialog({super.key});
+  const AdminPasswordDialog({
+    super.key,
+    this.message =
+        'Diese Kategorie ist geschützt. Zum Bearbeiten oder Löschen '
+        'wird das Admin-Passwort benötigt.',
+  });
+
+  /// Explains what the password unlocks.
+  final String message;
 
   @override
   State<AdminPasswordDialog> createState() => _AdminPasswordDialogState();
@@ -1008,10 +1142,7 @@ class _AdminPasswordDialogState extends State<AdminPasswordDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Diese Kategorie ist geschützt. Zum Bearbeiten oder Löschen '
-            'wird das Admin-Passwort benötigt.',
-          ),
+          Text(widget.message),
           TextField(
             controller: _controller,
             autofocus: true,
