@@ -782,6 +782,7 @@ class TransferTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (item.location.isNotEmpty) LocationText(location: item.location),
           if (!single) Text('${item.quantity} $countLabel'),
           if (item.damage > 0)
             Text(
@@ -1561,8 +1562,12 @@ class _ItemDialogState extends State<ItemDialog> {
   late final TextEditingController _quantity = TextEditingController(
     text: widget.item?.quantity.toString(),
   );
+  late final TextEditingController _location = TextEditingController(
+    text: widget.item?.location,
+  );
   String? _nameError;
   String? _quantityError;
+  String? _locationError;
 
   bool get _askQuantity => !singleItemCategories.contains(widget.category);
 
@@ -1571,19 +1576,28 @@ class _ItemDialogState extends State<ItemDialog> {
     _name.dispose();
     _description.dispose();
     _quantity.dispose();
+    _location.dispose();
     super.dispose();
   }
 
   void _submit() {
     final name = _name.text.trim();
     final quantity = _askQuantity ? int.tryParse(_quantity.text) : 1;
+    final location = _location.text.trim();
     setState(() {
+      _locationError = location.isEmpty
+          ? 'Bitte einen Lagerort eingeben'
+          : null;
       _nameError = name.isEmpty ? 'Bitte einen Namen eingeben' : null;
       _quantityError = quantity == null || quantity < 1
           ? 'Bitte eine Anzahl von mindestens 1 eingeben'
           : null;
     });
-    if (_nameError != null || _quantityError != null) return;
+    if (_nameError != null ||
+        _quantityError != null ||
+        _locationError != null) {
+      return;
+    }
     final item = widget.item;
     Navigator.of(context).pop(
       ItemData(
@@ -1591,6 +1605,7 @@ class _ItemDialogState extends State<ItemDialog> {
         name: name,
         category: widget.category,
         description: _description.text.trim(),
+        location: location,
         quantity: quantity!,
         status: item?.status ?? itemStatuses.first,
         damage: item?.damage ?? 0,
@@ -1634,6 +1649,18 @@ class _ItemDialogState extends State<ItemDialog> {
             ],
             const SizedBox(height: spacing),
             TextField(
+              controller: _location,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: 'Lagerort',
+                hintText: 'z. B. Materialraum, Regal 2',
+                prefixIcon: const Icon(Icons.place_outlined),
+                errorText: _locationError,
+              ),
+            ),
+            const SizedBox(height: spacing),
+            TextField(
               controller: _description,
               textCapitalization: TextCapitalization.sentences,
               minLines: 1,
@@ -1653,6 +1680,30 @@ class _ItemDialogState extends State<ItemDialog> {
         FilledButton(
           onPressed: _submit,
           child: Text(widget.item == null ? 'Hinzufügen' : 'Speichern'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Where an item is stored, with a small pin in front.
+class LocationText extends StatelessWidget {
+  const LocationText({super.key, required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          Icons.place_outlined,
+          size: 14,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(location, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ],
     );
@@ -1749,12 +1800,18 @@ class ItemTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: item.description.isEmpty && item.damage == 0 && !overview
+      subtitle:
+          item.description.isEmpty &&
+              item.location.isEmpty &&
+              item.damage == 0 &&
+              !overview
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (overview) Text(item.category),
+                if (item.location.isNotEmpty)
+                  LocationText(location: item.location),
                 if (item.description.isNotEmpty)
                   Text(
                     item.description,

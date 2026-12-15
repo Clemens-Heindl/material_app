@@ -352,6 +352,9 @@ class ItemData {
   String name;
   String category;
   String description;
+
+  /// Where the item is stored.
+  String location;
   String status;
   int damage;
   String damageDescription;
@@ -363,6 +366,7 @@ class ItemData {
     this.quantity = 1,
     required this.category,
     required this.description,
+    required this.location,
     required this.status,
     this.damage = 0,
     this.damageDescription = '',
@@ -374,6 +378,7 @@ class ItemData {
       category == other.category &&
       name == other.name &&
       description == other.description &&
+      location == other.location &&
       damage == other.damage &&
       damageDescription == other.damageDescription;
 
@@ -388,6 +393,8 @@ class ItemData {
       name: data['name'] ?? '',
       quantity: data['quantity'] ?? 1,
       description: data['description'] ?? '',
+      // Items created before locations existed have none yet.
+      location: data['location'] ?? '',
       status: data['status'] ?? 'Verfügbar',
       damage: data['damage'] ?? 0,
       damageDescription: data['damageDescription'] ?? '',
@@ -399,6 +406,7 @@ class ItemData {
       'name': name,
       'quantity': quantity,
       'description': description,
+      'location': location,
       'status': status,
       'damage': damage,
       'damageDescription': damageDescription,
