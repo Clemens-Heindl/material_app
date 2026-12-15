@@ -31,53 +31,244 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: const Text('Materialverwaltung'),
-      ),
-      body: StreamBuilder<List<String>>(
-        stream: Firestore().watchCategories(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text('Fehler: ${snapshot.error}'));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final categories = snapshot.data!;
-          if (categories.isEmpty) {
-            return const Center(child: Text('Keine Kategorien vorhanden'));
-          }
-          return ListView.separated(
-            itemCount: categories.length,
-            separatorBuilder: (context, index) => const Divider(height: 1),
-            itemBuilder: (context, index) =>
-                CategoryTile(category: categories[index]),
-          );
-        },
+    return StreamBuilder<Categories>(
+      stream: Firestore().watchCategories(),
+      builder: (context, snapshot) {
+        final categories = snapshot.data;
+        return Scaffold(
+          appBar: AppBar(
+            backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+            title: const Text('Materialverwaltung'),
+          ),
+          floatingActionButton: categories == null
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _addCategory(context, categories),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Kategorie'),
+                ),
+          body: switch (snapshot) {
+            AsyncSnapshot(hasError: true) =>
+              Center(child: Text('Fehler: ${snapshot.error}')),
+            AsyncSnapshot(hasData: false) =>
+              const Center(child: CircularProgressIndicator()),
+            _ when categories!.all.isEmpty =>
+              const Center(child: Text('Keine Kategorien vorhanden')),
+            _ => ListView.separated(
+                // Bottom padding keeps the last tile clear of the button.
+                padding: const EdgeInsets.only(bottom: 88),
+                itemCount: categories.all.length,
+                separatorBuilder: (context, index) => const Divider(height: 1),
+                itemBuilder: (context, index) => CategoryTile(
+                  category: categories.all[index],
+                  categories: categories,
+                ),
+              ),
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _addCategory(BuildContext context, Categories categories) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => CategoryNameDialog(
+        title: 'Neue Kategorie',
+        existing: categories.all,
       ),
     );
+    if (name == null || !context.mounted) return;
+    await runWithErrorMessage(context, () => Firestore().addCategory(name));
+  }
+}
+
+/// Runs a Firestore action and shows a German error message if it fails.
+Future<void> runWithErrorMessage(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await action();
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Fehler: $e')));
   }
 }
 
 /// Category row that opens the category's item list in a full screen page.
+/// Non essential categories additionally get a menu to edit or delete them.
 class CategoryTile extends StatelessWidget {
-  const CategoryTile({super.key, required this.category});
+  const CategoryTile({
+    super.key,
+    required this.category,
+    required this.categories,
+  });
 
   final String category;
+  final Categories categories;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       leading: const Icon(Icons.inventory_2_outlined),
       title: Text(category),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: categories.isEssential(category)
+          ? const Icon(Icons.chevron_right)
+          : PopupMenuButton<_CategoryAction>(
+              tooltip: 'Optionen',
+              onSelected: (action) => switch (action) {
+                _CategoryAction.edit => _rename(context),
+                _CategoryAction.delete => _delete(context),
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: _CategoryAction.edit,
+                  child: ListTile(
+                    leading: Icon(Icons.edit),
+                    title: Text('Bearbeiten'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _CategoryAction.delete,
+                  child: ListTile(
+                    leading: Icon(Icons.delete),
+                    title: Text('Löschen'),
+                  ),
+                ),
+              ],
+            ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => CategoryPage(category: category),
         ),
       ),
+    );
+  }
+
+  Future<void> _rename(BuildContext context) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => CategoryNameDialog(
+        title: 'Kategorie bearbeiten',
+        initialName: category,
+        existing: categories.all.where((c) => c != category).toList(),
+      ),
+    );
+    if (name == null || name == category || !context.mounted) return;
+    await runWithErrorMessage(
+      context,
+      () => Firestore().renameCategory(category, name),
+    );
+  }
+
+  Future<void> _delete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Kategorie löschen?'),
+        content: Text(
+          '„$category“ und alle darin enthaltenen Gegenstände werden '
+          'endgültig gelöscht.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await runWithErrorMessage(
+      context,
+      () => Firestore().deleteCategory(category),
+    );
+  }
+}
+
+enum _CategoryAction { edit, delete }
+
+/// Asks for a category name and returns it, or null when cancelled.
+class CategoryNameDialog extends StatefulWidget {
+  const CategoryNameDialog({
+    super.key,
+    required this.title,
+    required this.existing,
+    this.initialName = '',
+  });
+
+  final String title;
+
+  /// Names that are already taken.
+  final List<String> existing;
+  final String initialName;
+
+  @override
+  State<CategoryNameDialog> createState() => _CategoryNameDialogState();
+}
+
+class _CategoryNameDialogState extends State<CategoryNameDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialName);
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Returns a German error message, or null if the name is valid.
+  /// The name becomes a Firestore collection id, hence the extra rules.
+  String? _validate(String name) {
+    if (name.isEmpty) return 'Bitte einen Namen eingeben';
+    if (name.contains('/')) return 'Der Name darf kein „/“ enthalten';
+    if (name == 'categories' || (name.startsWith('__') && name.endsWith('__'))) {
+      return 'Dieser Name ist nicht erlaubt';
+    }
+    final lower = name.toLowerCase();
+    if (widget.existing.any((c) => c.toLowerCase() == lower)) {
+      return 'Diese Kategorie gibt es bereits';
+    }
+    return null;
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    final error = _validate(name);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(labelText: 'Name', errorText: _error),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Speichern')),
+      ],
     );
   }
 }
