@@ -721,12 +721,28 @@ class ItemTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: item.description.isEmpty
+      subtitle: item.description.isEmpty && item.damage == 0
           ? null
-          : Text(
-              item.description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.description.isNotEmpty)
+                  Text(
+                    item.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                if (item.damage > 0)
+                  Text(
+                    '${damageLabels[item.damage]}: ${item.damageDescription}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: DamageIcon.colorFor(item.damage),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+              ],
             ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -737,9 +753,31 @@ class ItemTile extends StatelessWidget {
             onSelected: (action) => switch (action) {
               _ItemAction.edit => _edit(context),
               _ItemAction.delete => _delete(context),
+              _ItemAction.writeReport => _editReport(context),
+              _ItemAction.deleteReport => _deleteReport(context),
             },
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => [
               PopupMenuItem(
+                value: _ItemAction.writeReport,
+                child: ListTile(
+                  leading: const Icon(Icons.report_outlined),
+                  title: Text(
+                    item.damage == 0
+                        ? 'Schadensmeldung schreiben'
+                        : 'Schadensmeldung bearbeiten',
+                  ),
+                ),
+              ),
+              if (item.damage > 0)
+                const PopupMenuItem(
+                  value: _ItemAction.deleteReport,
+                  child: ListTile(
+                    leading: Icon(Icons.healing_outlined),
+                    title: Text('Schadensmeldung löschen'),
+                  ),
+                ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
                 value: _ItemAction.edit,
                 child: ListTile(
                   leading: Icon(Icons.edit_outlined),
@@ -780,9 +818,135 @@ class ItemTile extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().deleteItem(item));
   }
+
+  /// Writes a new damage report or edits the existing one.
+  Future<void> _editReport(BuildContext context) async {
+    final report = await showDialog<DamageReport>(
+      context: context,
+      builder: (context) => DamageReportDialog(item: item),
+    );
+    if (report == null || !context.mounted) return;
+    await runWithErrorMessage(
+      context,
+      () => Firestore()
+          .setDamageReport(item, report.damage, report.description),
+    );
+  }
+
+  /// Removes the damage report, which makes the item functional again.
+  Future<void> _deleteReport(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => ConfirmDeleteDialog(
+        title: 'Schadensmeldung löschen?',
+        text: '„${item.name}“ gilt danach wieder als '
+            '${damageLabels[0]}.',
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await runWithErrorMessage(
+      context,
+      () => Firestore().setDamageReport(item, 0, ''),
+    );
+  }
 }
 
-enum _ItemAction { edit, delete }
+enum _ItemAction { writeReport, deleteReport, edit, delete }
+
+typedef DamageReport = ({int damage, String description});
+
+/// Asks for the damage state (1 or 2) and a short description of a damage
+/// report, prefilled with the item's existing report if it has one.
+class DamageReportDialog extends StatefulWidget {
+  const DamageReportDialog({super.key, required this.item});
+
+  final ItemData item;
+
+  @override
+  State<DamageReportDialog> createState() => _DamageReportDialogState();
+}
+
+class _DamageReportDialogState extends State<DamageReportDialog> {
+  late int _damage = widget.item.damage == 0 ? 1 : widget.item.damage;
+  late final TextEditingController _description =
+      TextEditingController(text: widget.item.damageDescription);
+  String? _error;
+
+  @override
+  void dispose() {
+    _description.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final description = _description.text.trim();
+    if (description.isEmpty) {
+      setState(() => _error = 'Bitte den Schaden kurz beschreiben');
+      return;
+    }
+    Navigator.of(context).pop<DamageReport>(
+      (damage: _damage, description: description),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.item.damage == 0
+            ? 'Schadensmeldung schreiben'
+            : 'Schadensmeldung bearbeiten',
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.item.name,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: spacing),
+            SegmentedButton<int>(
+              segments: [
+                for (final damage in [1, 2])
+                  ButtonSegment(
+                    value: damage,
+                    label: Text(damageLabels[damage]!),
+                    icon: DamageIcon(damage: damage),
+                  ),
+              ],
+              selected: {_damage},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) =>
+                  setState(() => _damage = selection.single),
+            ),
+            const SizedBox(height: spacing),
+            TextField(
+              controller: _description,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 2,
+              maxLines: 4,
+              maxLength: 200,
+              decoration: InputDecoration(
+                labelText: 'Beschreibung des Schadens',
+                errorText: _error,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Speichern')),
+      ],
+    );
+  }
+}
 
 /// Green tick (0), orange warning (1) or red prohibited sign (2).
 class DamageIcon extends StatelessWidget {
@@ -790,13 +954,21 @@ class DamageIcon extends StatelessWidget {
 
   final int damage;
 
+  /// Color of a damage state, also used for the damage report text.
+  static Color colorFor(int damage) => switch (damage) {
+        1 => Colors.orange.shade800,
+        2 => Colors.red.shade700,
+        _ => Colors.green,
+      };
+
   @override
   Widget build(BuildContext context) {
-    return switch (damage) {
-      1 => const Icon(Icons.warning, color: Colors.orange),
-      2 => const Icon(Icons.block, color: Colors.red),
-      _ => const Icon(Icons.check_circle, color: Colors.green),
+    final icon = switch (damage) {
+      1 => Icons.warning,
+      2 => Icons.block,
+      _ => Icons.check_circle,
     };
+    return Icon(icon, color: colorFor(damage));
   }
 }
 

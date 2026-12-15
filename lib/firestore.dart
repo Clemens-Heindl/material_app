@@ -11,6 +11,13 @@ const List<String> itemStatuses = [
   'RaRo',
 ];
 
+/// Damage states: no report means 0, a report sets 1 or 2.
+const Map<int, String> damageLabels = {
+  0: 'Funktionsfähig',
+  1: 'Beschädigt',
+  2: 'Defekt',
+};
+
 /// Categories whose items are single pieces, so their quantity is always 1.
 const List<String> singleItemCategories = ['Zelte', 'Überzelte', 'Zwischenzelte'];
 
@@ -126,6 +133,15 @@ class Firestore {
 
   Future<void> deleteItem(ItemData item) {
     return _db.collection(item.category).doc(item.id).delete();
+  }
+
+  /// Writes, edits or (with damage 0 and an empty description) removes the
+  /// damage report of an item. Only the damage fields are touched.
+  Future<void> setDamageReport(ItemData item, int damage, String description) {
+    return _db.collection(item.category).doc(item.id).update({
+      'damage': damage,
+      'damageDescription': description,
+    });
   }
 }
 
