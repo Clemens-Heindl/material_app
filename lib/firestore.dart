@@ -50,12 +50,51 @@ class Firestore {
     }
   }
 
-  /// Live list of all category names.
-  Stream<List<String>> watchCategories() {
+  /// Live list of all categories together with the protected essentials.
+  Stream<Categories> watchCategories() {
     return _categoriesDoc.snapshots().map(
-          (snapshot) =>
-              List<String>.from(snapshot.data()?['categories'] ?? const []),
+          (snapshot) => Categories(
+            all: List<String>.from(snapshot.data()?['categories'] ?? const []),
+            essentials: List<String>.from(
+                snapshot.data()?['essentials'] ?? const []),
+          ),
         );
+  }
+
+  Future<void> addCategory(String name) {
+    return _categoriesDoc.update({
+      'categories': FieldValue.arrayUnion([name]),
+    });
+  }
+
+  /// Renames a category and moves all of its items into the new collection.
+  /// Everything happens in one batch so the data never ends up half moved.
+  Future<void> renameCategory(String oldName, String newName) async {
+    final categories =
+        List<String>.from((await _categoriesDoc.get()).data()?['categories']);
+    final items = await _db.collection(oldName).get();
+    final batch = _db.batch();
+    for (final doc in items.docs) {
+      batch.set(_db.collection(newName).doc(doc.id), doc.data());
+      batch.delete(doc.reference);
+    }
+    // Keep the category at its position in the list.
+    categories[categories.indexOf(oldName)] = newName;
+    batch.update(_categoriesDoc, {'categories': categories});
+    await batch.commit();
+  }
+
+  /// Deletes a category together with all of its items.
+  Future<void> deleteCategory(String name) async {
+    final items = await _db.collection(name).get();
+    final batch = _db.batch();
+    for (final doc in items.docs) {
+      batch.delete(doc.reference);
+    }
+    batch.update(_categoriesDoc, {
+      'categories': FieldValue.arrayRemove([name]),
+    });
+    await batch.commit();
   }
 
   /// Live list of all items in the given category, sorted by name.
@@ -74,6 +113,15 @@ class Firestore {
       debugPrint('Error adding item: $e');
     }
   }
+}
+
+class Categories {
+  const Categories({required this.all, required this.essentials});
+
+  final List<String> all;
+  final List<String> essentials;
+
+  bool isEssential(String category) => essentials.contains(category);
 }
 
 class ItemData {

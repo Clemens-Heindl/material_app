@@ -34,7 +34,7 @@ class HomePage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: const Text('Inventar'),
+        title: const Text('Materialverwaltung'),
       ),
       body: StreamBuilder<List<String>>(
         stream: Firestore().watchCategories(),
@@ -49,11 +49,11 @@ class HomePage extends StatelessWidget {
           if (categories.isEmpty) {
             return const Center(child: Text('Keine Kategorien vorhanden'));
           }
-          return ListView(
-            children: [
-              for (final category in categories)
-                CategoryTile(category: category),
-            ],
+          return ListView.separated(
+            itemCount: categories.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (context, index) =>
+                CategoryTile(category: categories[index]),
           );
         },
       ),
@@ -61,7 +61,7 @@ class HomePage extends StatelessWidget {
   }
 }
 
-/// Expandable category that lists its items.
+/// Category row that opens the category's item list in a full screen page.
 class CategoryTile extends StatelessWidget {
   const CategoryTile({super.key, required this.category});
 
@@ -69,31 +69,52 @@ class CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExpansionTile(
+    return ListTile(
+      leading: const Icon(Icons.inventory_2_outlined),
       title: Text(category),
-      children: [
-        StreamBuilder<List<ItemData>>(
-          stream: Firestore().watchItems(category),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return ListTile(title: Text('Fehler: ${snapshot.error}'));
-            }
-            if (!snapshot.hasData) {
-              return const Padding(
-                padding: EdgeInsets.all(8),
-                child: CircularProgressIndicator(),
-              );
-            }
-            final items = snapshot.data!;
-            if (items.isEmpty) {
-              return const ListTile(title: Text('Keine Gegenstände'));
-            }
-            return Column(
-              children: [for (final item in items) ItemTile(item: item)],
-            );
-          },
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => CategoryPage(category: category),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+/// Full screen list of all items in one category.
+class CategoryPage extends StatelessWidget {
+  const CategoryPage({super.key, required this.category});
+
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: Text(category),
+      ),
+      body: StreamBuilder<List<ItemData>>(
+        stream: Firestore().watchItems(category),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Fehler: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final items = snapshot.data!;
+          if (items.isEmpty) {
+            return const Center(child: Text('Keine Gegenstände'));
+          }
+          return ListView.separated(
+            itemCount: items.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (context, index) => ItemTile(item: items[index]),
+          );
+        },
+      ),
     );
   }
 }
@@ -107,8 +128,19 @@ class ItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: DamageIcon(damage: item.damage),
-      title: Text(item.quantity > 1 ? '${item.quantity}x ${item.name}' : item.name),
-      subtitle: item.description.isEmpty ? null : Text(item.description),
+      // Long names and descriptions are cut off so narrow screens stay tidy.
+      title: Text(
+        item.quantity > 1 ? '${item.quantity}x ${item.name}' : item.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: item.description.isEmpty
+          ? null
+          : Text(
+              item.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
       trailing: StatusTag(status: item.status),
     );
   }
