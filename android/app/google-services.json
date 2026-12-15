@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "157907506310",
+    "project_id": "er-material-app",
+    "storage_bucket": "er-material-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:157907506310:android:3de28d661205bd8e7ead07",
+        "android_client_info": {
+          "package_name": "com.example.material_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB1VIcI6UfNCZ47VD5jJh3MUzjdELm9zD8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
