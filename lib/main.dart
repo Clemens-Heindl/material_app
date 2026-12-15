@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'firebase_options.dart';
 import 'firestore.dart';
@@ -491,6 +492,11 @@ class CategoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(category)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _addItem(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Gegenstand'),
+      ),
       body: StreamBuilder<List<ItemData>>(
         stream: Firestore().watchItems(category),
         builder: (context, snapshot) {
@@ -511,7 +517,9 @@ class CategoryPage extends StatelessWidget {
             );
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(spacing),
+            // Bottom padding keeps the last card clear of the button.
+            padding: const EdgeInsets.fromLTRB(
+                spacing, spacing, spacing, spacing + 80),
             itemCount: items.length,
             separatorBuilder: (context, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) =>
@@ -519,6 +527,119 @@ class CategoryPage extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  Future<void> _addItem(BuildContext context) async {
+    final item = await showDialog<ItemData>(
+      context: context,
+      builder: (context) => AddItemDialog(category: category),
+    );
+    if (item == null || !context.mounted) return;
+    await runWithErrorMessage(context, () => Firestore().addItem(item));
+  }
+}
+
+/// Asks for the data of a new item and returns it, or null when cancelled.
+/// Status and damage start at their defaults; single item categories
+/// such as tents always get quantity 1, all others ask for it.
+class AddItemDialog extends StatefulWidget {
+  const AddItemDialog({super.key, required this.category});
+
+  final String category;
+
+  @override
+  State<AddItemDialog> createState() => _AddItemDialogState();
+}
+
+class _AddItemDialogState extends State<AddItemDialog> {
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _description = TextEditingController();
+  final TextEditingController _quantity = TextEditingController();
+  String? _nameError;
+  String? _quantityError;
+
+  bool get _askQuantity => !singleItemCategories.contains(widget.category);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    _quantity.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    final quantity = _askQuantity ? int.tryParse(_quantity.text) : 1;
+    setState(() {
+      _nameError = name.isEmpty ? 'Bitte einen Namen eingeben' : null;
+      _quantityError = quantity == null || quantity < 1
+          ? 'Bitte eine Anzahl von mindestens 1 eingeben'
+          : null;
+    });
+    if (_nameError != null || _quantityError != null) return;
+    Navigator.of(context).pop(
+      ItemData(
+        name: name,
+        category: widget.category,
+        description: _description.text.trim(),
+        quantity: quantity!,
+        status: itemStatuses.first,
+        damage: 0,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Neuer Gegenstand'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              decoration:
+                  InputDecoration(labelText: 'Name', errorText: _nameError),
+            ),
+            if (_askQuantity) ...[
+              const SizedBox(height: spacing),
+              TextField(
+                controller: _quantity,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Anzahl',
+                  errorText: _quantityError,
+                ),
+              ),
+            ],
+            const SizedBox(height: spacing),
+            TextField(
+              controller: _description,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Beschreibung (optional)',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Hinzufügen')),
+      ],
     );
   }
 }
