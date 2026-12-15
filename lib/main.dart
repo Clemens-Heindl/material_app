@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'firestore.dart';
+import 'secrets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -97,7 +98,8 @@ Future<void> runWithErrorMessage(
 }
 
 /// Category row that opens the category's item list in a full screen page.
-/// Non essential categories additionally get a menu to edit or delete them.
+/// Its menu edits or deletes the category; essential categories additionally
+/// require the admin password.
 class CategoryTile extends StatelessWidget {
   const CategoryTile({
     super.key,
@@ -113,37 +115,48 @@ class CategoryTile extends StatelessWidget {
     return ListTile(
       leading: const Icon(Icons.inventory_2_outlined),
       title: Text(category),
-      trailing: categories.isEssential(category)
-          ? const Icon(Icons.chevron_right)
-          : PopupMenuButton<_CategoryAction>(
-              tooltip: 'Optionen',
-              onSelected: (action) => switch (action) {
-                _CategoryAction.edit => _rename(context),
-                _CategoryAction.delete => _delete(context),
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: _CategoryAction.edit,
-                  child: ListTile(
-                    leading: Icon(Icons.edit),
-                    title: Text('Bearbeiten'),
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _CategoryAction.delete,
-                  child: ListTile(
-                    leading: Icon(Icons.delete),
-                    title: Text('Löschen'),
-                  ),
-                ),
-              ],
+      trailing: PopupMenuButton<_CategoryAction>(
+        tooltip: 'Optionen',
+        onSelected: (action) => _onAction(context, action),
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            value: _CategoryAction.edit,
+            child: ListTile(
+              leading: Icon(Icons.edit),
+              title: Text('Bearbeiten'),
             ),
+          ),
+          PopupMenuItem(
+            value: _CategoryAction.delete,
+            child: ListTile(
+              leading: Icon(Icons.delete),
+              title: Text('Löschen'),
+            ),
+          ),
+        ],
+      ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => CategoryPage(category: category),
         ),
       ),
     );
+  }
+
+  Future<void> _onAction(BuildContext context, _CategoryAction action) async {
+    if (categories.isEssential(category)) {
+      final unlocked = await showDialog<bool>(
+        context: context,
+        builder: (context) => const AdminPasswordDialog(),
+      );
+      if (unlocked != true || !context.mounted) return;
+    }
+    switch (action) {
+      case _CategoryAction.edit:
+        await _rename(context);
+      case _CategoryAction.delete:
+        await _delete(context);
+    }
   }
 
   Future<void> _rename(BuildContext context) async {
@@ -195,6 +208,68 @@ class CategoryTile extends StatelessWidget {
 }
 
 enum _CategoryAction { edit, delete }
+
+/// Asks for the admin password and returns true once it was entered
+/// correctly, or null when cancelled.
+class AdminPasswordDialog extends StatefulWidget {
+  const AdminPasswordDialog({super.key});
+
+  @override
+  State<AdminPasswordDialog> createState() => _AdminPasswordDialogState();
+}
+
+class _AdminPasswordDialogState extends State<AdminPasswordDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    // An empty configured password never unlocks anything.
+    if (adminPassword.isEmpty || _controller.text != adminPassword) {
+      setState(() => _error = 'Falsches Passwort');
+      return;
+    }
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Admin-Passwort'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Diese Kategorie ist geschützt. Zum Bearbeiten oder Löschen '
+            'wird das Admin-Passwort benötigt.',
+          ),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.visiblePassword,
+            decoration:
+                InputDecoration(labelText: 'Passwort', errorText: _error),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Entsperren')),
+      ],
+    );
+  }
+}
 
 /// Asks for a category name and returns it, or null when cancelled.
 class CategoryNameDialog extends StatefulWidget {
