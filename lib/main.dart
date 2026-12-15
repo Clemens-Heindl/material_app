@@ -1,4 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -55,13 +56,52 @@ class InventoryApp extends StatelessWidget {
           foregroundColor: colors.onPrimary,
         ),
       ),
-      home: const HomePage(),
+      home: const AppShell(),
     );
   }
 }
 
 /// Spacing used for all page padding and gaps between cards.
 const double spacing = 16;
+
+/// Bottom navigation between the full inventory and the age group view.
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // IndexedStack keeps each page's state (e.g. the age group filter).
+      body: IndexedStack(
+        index: _page,
+        children: const [HomePage(), AgeGroupPage()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _page,
+        onDestinationSelected: (page) => setState(() => _page = page),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: 'Inventar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: 'Stufen',
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -93,27 +133,7 @@ class HomePage extends StatelessWidget {
               icon: Icons.inventory_2_outlined,
               text: 'Keine Kategorien vorhanden',
             ),
-            _ => GridView.builder(
-              // Bottom padding keeps the last row clear of the button.
-              padding: const EdgeInsets.fromLTRB(
-                spacing,
-                spacing,
-                spacing,
-                spacing + 80,
-              ),
-              // Two columns on phones, more on wider screens.
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 220,
-                mainAxisExtent: 150,
-                crossAxisSpacing: spacing,
-                mainAxisSpacing: spacing,
-              ),
-              itemCount: categories.all.length,
-              itemBuilder: (context, index) => CategoryCard(
-                category: categories.all[index],
-                categories: categories,
-              ),
-            ),
+            _ => CategoryGrid(categories: categories, shown: categories.all),
           },
         );
       },
@@ -128,6 +148,197 @@ class HomePage extends StatelessWidget {
     );
     if (name == null || !context.mounted) return;
     await runWithErrorMessage(context, () => Firestore().addCategory(name));
+  }
+}
+
+/// Inventory of the selected age groups: the same category cards as the
+/// main page, but only categories holding items of those age groups, and
+/// only those items are counted and listed.
+class AgeGroupPage extends StatefulWidget {
+  const AgeGroupPage({super.key});
+
+  @override
+  State<AgeGroupPage> createState() => _AgeGroupPageState();
+}
+
+class _AgeGroupPageState extends State<AgeGroupPage> {
+  final Set<String> _selected = {...ageGroups};
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Material der Stufen')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Wraps onto a second line on narrow screens instead of
+          // hiding chips off screen.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(spacing, spacing, spacing, 0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final group in ageGroups)
+                  FilterChip(
+                    label: Text(group),
+                    showCheckmark: false,
+                    avatar: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: StatusTag.colors[group],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    selected: _selected.contains(group),
+                    onSelected: (selected) => setState(
+                      () => selected
+                          ? _selected.add(group)
+                          : _selected.remove(group),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _selected.isEmpty
+                ? const EmptyState(
+                    icon: Icons.filter_alt_off_outlined,
+                    text: 'Bitte mindestens eine Stufe auswählen',
+                  )
+                : StreamBuilder<Categories>(
+                    stream: Firestore().watchCategories(),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return EmptyState(
+                          icon: Icons.error_outline,
+                          text: 'Fehler: ${snapshot.error}',
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      return _AgeGroupGrid(
+                        categories: snapshot.data!,
+                        statuses: Set.of(_selected),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grid of all categories that contain items with one of [statuses].
+class _AgeGroupGrid extends StatefulWidget {
+  const _AgeGroupGrid({required this.categories, required this.statuses});
+
+  final Categories categories;
+  final Set<String> statuses;
+
+  @override
+  State<_AgeGroupGrid> createState() => _AgeGroupGridState();
+}
+
+class _AgeGroupGridState extends State<_AgeGroupGrid> {
+  late Stream<Map<String, List<ItemData>>> _items;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = Firestore().watchItemsOfCategories(widget.categories.all);
+  }
+
+  @override
+  void didUpdateWidget(_AgeGroupGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Only resubscribe when the categories changed, not on every rebuild.
+    if (!listEquals(oldWidget.categories.all, widget.categories.all)) {
+      _items = Firestore().watchItemsOfCategories(widget.categories.all);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Map<String, List<ItemData>>>(
+      stream: _items,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return EmptyState(
+            icon: Icons.error_outline,
+            text: 'Fehler: ${snapshot.error}',
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final items = snapshot.data!;
+        final shown = widget.categories.all
+            .where(
+              (category) => items[category]!.any(
+                (item) => widget.statuses.contains(item.status),
+              ),
+            )
+            .toList();
+        if (shown.isEmpty) {
+          return const EmptyState(
+            icon: Icons.groups_outlined,
+            text: 'Die ausgewählten Stufen haben gerade kein Material',
+          );
+        }
+        return CategoryGrid(
+          categories: widget.categories,
+          shown: shown,
+          statuses: widget.statuses,
+        );
+      },
+    );
+  }
+}
+
+/// Grid of category cards, two columns on phones and more on wider screens.
+class CategoryGrid extends StatelessWidget {
+  const CategoryGrid({
+    super.key,
+    required this.categories,
+    required this.shown,
+    this.statuses,
+  });
+
+  final Categories categories;
+
+  /// The categories to show, in order.
+  final List<String> shown;
+
+  /// When given, cards only count and list items with one of these statuses.
+  final Set<String>? statuses;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      // Bottom padding keeps the last row clear of a floating button.
+      padding: const EdgeInsets.fromLTRB(
+        spacing,
+        spacing,
+        spacing,
+        spacing + 80,
+      ),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 220,
+        mainAxisExtent: 150,
+        crossAxisSpacing: spacing,
+        mainAxisSpacing: spacing,
+      ),
+      itemCount: shown.length,
+      itemBuilder: (context, index) => CategoryCard(
+        category: shown[index],
+        categories: categories,
+        statuses: statuses,
+      ),
+    );
   }
 }
 
@@ -152,10 +363,14 @@ class CategoryCard extends StatelessWidget {
     super.key,
     required this.category,
     required this.categories,
+    this.statuses,
   });
 
   final String category;
   final Categories categories;
+
+  /// When given, only items with one of these statuses are counted and listed.
+  final Set<String>? statuses;
 
   /// Icons for the default categories, custom ones get a generic box.
   static const Map<String, IconData> _icons = {
@@ -179,7 +394,8 @@ class CategoryCard extends StatelessWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (context) => CategoryPage(category: category),
+            builder: (context) =>
+                CategoryPage(category: category, statuses: statuses),
           ),
         ),
         child: Padding(
@@ -225,12 +441,11 @@ class CategoryCard extends StatelessWidget {
                     child: StreamBuilder<List<ItemData>>(
                       stream: Firestore().watchItems(category),
                       builder: (context, snapshot) {
-                        final count =
-                            snapshot.data?.fold<int>(
-                              0,
-                              (sum, item) => sum + item.quantity,
-                            ) ??
-                            0;
+                        final count = (snapshot.data ?? const [])
+                            .where(
+                              (item) => statuses?.contains(item.status) ?? true,
+                            )
+                            .fold<int>(0, (sum, item) => sum + item.quantity);
                         return Text(
                           count == 1 ? '1 Gegenstand' : '$count Gegenstände',
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -513,21 +728,47 @@ class _CategoryNameDialogState extends State<CategoryNameDialog> {
   }
 }
 
-/// Full screen list of all items in one category.
+/// Full screen list of the items in one category, optionally limited to
+/// items with one of [statuses].
 class CategoryPage extends StatelessWidget {
-  const CategoryPage({super.key, required this.category});
+  const CategoryPage({super.key, required this.category, this.statuses});
 
   final String category;
+  final Set<String>? statuses;
 
   @override
   Widget build(BuildContext context) {
+    final statuses = this.statuses;
     return Scaffold(
-      appBar: AppBar(title: Text(category)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _addItem(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Gegenstand'),
+      appBar: AppBar(
+        title: Text(category),
+        bottom: statuses == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(32),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(72, 0, spacing, 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      // Keep the age group order instead of selection order.
+                      ageGroups.where(statuses.contains).join(', '),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
       ),
+      // New items start as Verfügbar, so adding is only offered unfiltered.
+      floatingActionButton: statuses != null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _addItem(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Gegenstand'),
+            ),
       body: StreamBuilder<List<ItemData>>(
         stream: Firestore().watchItems(category),
         builder: (context, snapshot) {
@@ -540,11 +781,15 @@ class CategoryPage extends StatelessWidget {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final items = snapshot.data!;
+          final items = snapshot.data!
+              .where((item) => statuses?.contains(item.status) ?? true)
+              .toList();
           if (items.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.inventory_2_outlined,
-              text: 'Keine Gegenstände in dieser Kategorie',
+              text: statuses == null
+                  ? 'Keine Gegenstände in dieser Kategorie'
+                  : 'Keine Gegenstände der ausgewählten Stufen',
             );
           }
           return ListView.separated(
@@ -1002,7 +1247,7 @@ class StatusTag extends StatelessWidget {
 
   final String status;
 
-  static const Map<String, Color> _colors = {
+  static const Map<String, Color> colors = {
     'Verfügbar': Colors.grey,
     'Persönlich': Colors.purple,
     'Bieber': Colors.brown,
@@ -1014,7 +1259,7 @@ class StatusTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _colors[status] ?? Colors.grey;
+    final color = colors[status] ?? Colors.grey;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
