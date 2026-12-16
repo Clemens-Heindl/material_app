@@ -526,6 +526,7 @@ class TransferPage extends StatefulWidget {
 
 class _TransferPageState extends State<TransferPage> {
   final Stream<List<ItemData>> _items = Firestore().watchAllItems();
+  final Stream<Categories> _categories = Firestore().watchCategories();
 
   /// Chosen amount per item, keyed by [_key].
   final Map<String, int> _amounts = {};
@@ -579,6 +580,14 @@ class _TransferPageState extends State<TransferPage> {
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<Categories>(
+      stream: _categories,
+      builder: (context, categoriesSnapshot) =>
+          _buildPage(categoriesSnapshot.data?.all ?? const []),
+    );
+  }
+
+  Widget _buildPage(List<String> categories) {
     return StreamBuilder<List<ItemData>>(
       stream: _items,
       builder: (context, snapshot) {
@@ -597,10 +606,10 @@ class _TransferPageState extends State<TransferPage> {
             listed.every((item) => _amountOf(item) == item.quantity);
         final personal = widget.borrower == 'Persönlich';
         final colors = Theme.of(context).colorScheme;
-        // When returning, only tabs that contain borrowed items are shown.
+        // One tab per category; when returning, only those with borrowed items.
         final tabs = widget.returning
-            ? _tabs.where((tab) => _inTab(listed, tab).isNotEmpty).toList()
-            : _tabs;
+            ? categories.where((tab) => _inTab(listed, tab).isNotEmpty).toList()
+            : categories;
         return DefaultTabController(
           // A new controller whenever the shown tabs change.
           key: ValueKey(tabs.join('/')),
@@ -613,14 +622,16 @@ class _TransferPageState extends State<TransferPage> {
                 (false, true) => 'Persönlich ausleihen',
                 (false, false) => 'An ${widget.borrower} ausleihen',
               }),
-              // Compact tabs: the three tent categories and everything else.
+              // Scrollable tabs, one per category.
               bottom: tabs.isEmpty
                   ? null
                   : TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
                       tabs: [
                         for (final tab in tabs) Tab(height: 36, text: tab),
                       ],
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
                       labelStyle: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -672,8 +683,7 @@ class _TransferPageState extends State<TransferPage> {
                   Expanded(
                     child: TabBarView(
                       children: [
-                        for (final tab in tabs)
-                          _buildList(tab, _inTab(listed, tab)),
+                        for (final tab in tabs) _buildList(_inTab(listed, tab)),
                       ],
                     ),
                   ),
@@ -717,18 +727,10 @@ class _TransferPageState extends State<TransferPage> {
     );
   }
 
-  /// Tabs: the three tent categories, then all other categories together.
-  static const List<String> _tabs = [...singleItemCategories, 'Restliche'];
+  static List<ItemData> _inTab(List<ItemData> items, String tab) =>
+      items.where((item) => item.category == tab).toList();
 
-  static List<ItemData> _inTab(List<ItemData> items, String tab) => items
-      .where(
-        (item) => tab == _tabs.last
-            ? !singleItemCategories.contains(item.category)
-            : item.category == tab,
-      )
-      .toList();
-
-  Widget _buildList(String tab, List<ItemData> items) {
+  Widget _buildList(List<ItemData> items) {
     if (items.isEmpty) {
       return EmptyState(
         icon: Icons.inventory_2_outlined,
@@ -750,8 +752,6 @@ class _TransferPageState extends State<TransferPage> {
             countLabel: widget.returning ? 'ausgeliehen' : 'verfügbar',
             amount: _amountOf(item),
             onChanged: (amount) => _setAmount(item, amount),
-            // Only the last tab mixes several categories.
-            showCategory: tab == _tabs.last,
           ),
         );
       },
@@ -768,13 +768,9 @@ class TransferTile extends StatelessWidget {
     required this.countLabel,
     required this.amount,
     required this.onChanged,
-    this.showCategory = true,
   });
 
   final ItemData item;
-
-  /// Off in tabs that hold a single category anyway.
-  final bool showCategory;
 
   /// Shown after the quantity, e.g. "verfügbar" or "ausgeliehen".
   final String countLabel;
@@ -790,15 +786,9 @@ class TransferTile extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showCategory)
-            Text(item.category, maxLines: 1, overflow: TextOverflow.ellipsis),
           if (item.location.isNotEmpty) LocationText(location: item.location),
-          if (!single)
-            Text(
-              item.unlimited
-                  ? 'unbegrenzt $countLabel'
-                  : '${item.quantity} $countLabel',
-            ),
+          // Unlimited items have no count worth showing.
+          if (!single && !item.unlimited) Text('${item.quantity} $countLabel'),
           if (item.damage > 0)
             Text(
               '${damageLabels[item.damage]}: ${item.damageDescription}',
