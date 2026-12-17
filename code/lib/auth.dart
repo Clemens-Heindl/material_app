@@ -206,7 +206,16 @@ class UsersPage extends StatelessWidget {
     bool canEdit(UserData user) =>
         me.isAdmin || (user.id == me.id && UserScope.viewOf(context) != null);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mitglieder')),
+      appBar: AppBar(
+        title: const Text('Mitglieder'),
+        actions: [
+          IconButton(
+            tooltip: 'Abmelden',
+            icon: const Icon(Icons.logout),
+            onPressed: FirebaseAuth.instance.signOut,
+          ),
+        ],
+      ),
       body: StreamBuilder<List<UserData>>(
         stream: Firestore().watchUsers(),
         builder: (context, snapshot) => switch (snapshot) {
