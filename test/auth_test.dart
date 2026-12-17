@@ -16,4 +16,19 @@ void main() {
     expect(nameFromEmail('max.mustermann$emailDomain'), 'Max Mustermann');
     expect(nameFromEmail('anna-lena.muster$emailDomain'), 'Anna-Lena Muster');
   });
+
+  test('Personal items show who has them', () {
+    expect(shortName('Anna-Lena Muster'), 'Anna-Lena M.');
+    final item = ItemData(
+      name: 'Stirnlampe',
+      category: 'Sonstiges',
+      description: '',
+      location: '',
+      status: personal,
+      borrowerName: 'Max Mustermann',
+    );
+    expect(item.statusLabel, 'Max M.');
+    item.status = 'CaEx';
+    expect(item.statusLabel, 'CaEx');
+  });
 }

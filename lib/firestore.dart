@@ -5,9 +5,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// The five age groups that can check out material.
 const List<String> ageGroups = ['Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo'];
 
+/// Status of items checked out for personal use by one person.
+const String personal = 'Persönlich';
+
 /// Everyone who can check out material: for personal use or an age group.
 /// These are the options wherever a Stufe is chosen.
-const List<String> borrowers = ['Persönlich', ...ageGroups];
+const List<String> borrowers = [personal, ...ageGroups];
 
 /// All states an item can be in.
 const List<String> itemStatuses = ['Verfügbar', ...borrowers];
@@ -52,6 +55,14 @@ const String adminPermission = 'Admin';
 bool isValidEmailLocalPart(String localPart) =>
     RegExp(r'^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*$')
         .hasMatch(localPart.toLowerCase());
+
+/// "Anna-Lena Muster" shortened to "Anna-Lena M.".
+String shortName(String name) {
+  final parts = name.split(' ');
+  if (parts.length < 2) return name;
+  return '${parts.sublist(0, parts.length - 1).join(' ')} '
+      '${parts.last[0]}.';
+}
 
 /// The user's name taken from their firstname.surname email address,
 /// e.g. "anna-lena.muster@gruppe81.at" becomes "Anna-Lena Muster".
@@ -302,7 +313,8 @@ class Firestore {
     return null;
   }
 
-  /// Gives the given amount of each item the new [status] in one batch,
+  /// Gives the given amount of each item the new [status] and
+  /// [borrowerName] in one batch,
   /// splitting and merging entries as described in [_moveAmount]. Entries
   /// created along the way are merge targets too, so moving several entries
   /// of the same item ends up in one entry. [allItems] are the current items
@@ -310,6 +322,7 @@ class Firestore {
   Future<void> _changeStatus(
     Map<ItemData, int> amounts,
     String status,
+    String borrowerName,
     List<ItemData> allItems,
   ) {
     final batch = _db.batch();
@@ -320,30 +333,39 @@ class Firestore {
             (other) =>
                 other.id != item.id &&
                 other.status == status &&
+                other.borrowerName == borrowerName &&
                 other.isSameKindAs(item),
           )
           .firstOrNull;
       final created = _moveAmount(batch, item, amount, {
         'status': status,
+        'borrowerName': borrowerName,
       }, target);
       if (created != null) known.add(created);
     });
     return batch.commit();
   }
 
-  /// Checks out the given amount of each item to [ageGroup].
+  /// Checks out the given amount of each item to [borrower]; personal
+  /// checkouts remember [userName] as the one who has them.
   Future<void> checkOut(
     Map<ItemData, int> amounts,
-    String ageGroup,
+    String borrower,
+    String userName,
     List<ItemData> allItems,
-  ) => _changeStatus(amounts, ageGroup, allItems);
+  ) => _changeStatus(
+    amounts,
+    borrower,
+    borrower == personal ? userName : '',
+    allItems,
+  );
 
   /// Returns the given amount of each item, making it available again and
   /// merging it back into the available entry of the same item.
   Future<void> returnItems(
     Map<ItemData, int> amounts,
     List<ItemData> allItems,
-  ) => _changeStatus(amounts, itemStatuses.first, allItems);
+  ) => _changeStatus(amounts, itemStatuses.first, '', allItems);
 
   /// Returns every checked out item of every borrower at once.
   Future<void> returnAll() async {
@@ -397,6 +419,7 @@ class Firestore {
           (other) =>
               other.id != item.id &&
               other.status == item.status &&
+              other.borrowerName == item.borrowerName &&
               other.isSameKindAs(changed),
         )
         .firstOrNull;
@@ -424,6 +447,10 @@ class ItemData {
   /// Where the item is stored.
   String location;
   String status;
+
+  /// Name of the person who has the item, only set when [status] is
+  /// [personal].
+  String borrowerName;
   int damage;
   String damageDescription;
 
@@ -438,6 +465,7 @@ class ItemData {
     required this.description,
     required this.location,
     required this.status,
+    this.borrowerName = '',
     this.damage = 0,
     this.damageDescription = '',
   });
@@ -449,8 +477,14 @@ class ItemData {
   /// Pieces this entry counts as in totals.
   int get countedQuantity => unlimited ? 1 : quantity;
 
+  /// The status as shown on the item's tag: personal items show who has
+  /// them, e.g. "Anna-Lena M.".
+  String get statusLabel => status == personal && borrowerName.isNotEmpty
+      ? shortName(borrowerName)
+      : status;
+
   /// Whether [other] is the same thing in the same condition, only possibly
-  /// with a different status or quantity.
+  /// with a different status, borrower or quantity.
   bool isSameKindAs(ItemData other) =>
       category == other.category &&
       name == other.name &&
@@ -473,6 +507,7 @@ class ItemData {
       // Items created before locations existed have none yet.
       location: data['location'] ?? '',
       status: data['status'] ?? 'Verfügbar',
+      borrowerName: data['borrowerName'] ?? '',
       damage: data['damage'] ?? 0,
       damageDescription: data['damageDescription'] ?? '',
     );
@@ -485,6 +520,7 @@ class ItemData {
       'description': description,
       'location': location,
       'status': status,
+      'borrowerName': borrowerName,
       'damage': damage,
       'damageDescription': damageDescription,
     };

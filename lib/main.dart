@@ -455,13 +455,28 @@ class BorrowerPicker extends StatelessWidget {
                   child: Center(child: CircularProgressIndicator()),
                 );
         }
-        final statuses = {for (final item in items) item.status};
-        return _buildList(context, borrowers.where(statuses.contains).toList());
+        final me = currentUserName();
+        // Personal items can only be returned by the one who has them.
+        final statuses = {
+          for (final item in items)
+            if (item.status != personal || item.borrowerName == me) item.status,
+        };
+        return _buildList(
+          context,
+          borrowers.where(statuses.contains).toList(),
+          anyBorrowed: items.any((item) => item.status != itemStatuses.first),
+        );
       },
     );
   }
 
-  Widget _buildList(BuildContext context, List<String> shown) {
+  /// Lists the [shown] borrowers; [anyBorrowed] tells whether anyone at all
+  /// has material, which the admin option [all] returns.
+  Widget _buildList(
+    BuildContext context,
+    List<String> shown, {
+    bool anyBorrowed = false,
+  }) {
     // Scrolls on very small screens instead of overflowing.
     return SafeArea(
       child: SingleChildScrollView(
@@ -480,7 +495,7 @@ class BorrowerPicker extends StatelessWidget {
                   vertical: spacing * 2,
                 ),
                 child: Text(
-                  'Gerade ist kein Material ausgeliehen',
+                  'Gerade gibt es nichts zurückzugeben',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -493,14 +508,14 @@ class BorrowerPicker extends StatelessWidget {
                     StatusTag.colors[borrower]!,
                   ),
                   child: Icon(
-                    borrower == 'Persönlich' ? Icons.person : Icons.groups,
+                    borrower == personal ? Icons.person : Icons.groups,
                   ),
                 ),
                 title: Text(borrower),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
-            if (returning && canReturnAll && shown.isNotEmpty) ...[
+            if (returning && canReturnAll && anyBorrowed) ...[
               const Divider(),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
@@ -565,6 +580,14 @@ class _TransferPageState extends State<TransferPage> {
   String get _listedStatus =>
       widget.returning ? widget.borrower : itemStatuses.first;
 
+  /// Whether [item] can be picked here: it has [_listedStatus], and when
+  /// returning personal items, it is the user's own.
+  bool _isListed(ItemData item) =>
+      item.status == _listedStatus &&
+      (!widget.returning ||
+          item.status != personal ||
+          item.borrowerName == currentUserName());
+
   Future<void> _submit(List<ItemData> allItems, List<ItemData> listed) async {
     final borrower = widget.borrower;
     final amounts = {
@@ -579,7 +602,12 @@ class _TransferPageState extends State<TransferPage> {
       context,
       () => widget.returning
           ? Firestore().returnItems(amounts, allItems)
-          : Firestore().checkOut(amounts, borrower, allItems),
+          : Firestore().checkOut(
+              amounts,
+              borrower,
+              currentUserName(),
+              allItems,
+            ),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -611,18 +639,17 @@ class _TransferPageState extends State<TransferPage> {
       builder: (context, snapshot) {
         final allItems = snapshot.data ?? const <ItemData>[];
         // Functional items first, then by name.
-        final listed =
-            allItems.where((item) => item.status == _listedStatus).toList()
-              ..sort(
-                (a, b) => a.damage != b.damage
-                    ? a.damage.compareTo(b.damage)
-                    : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-              );
+        final listed = allItems.where(_isListed).toList()
+          ..sort(
+            (a, b) => a.damage != b.damage
+                ? a.damage.compareTo(b.damage)
+                : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
         final total = listed.fold(0, (sum, item) => sum + _amountOf(item));
         final allSelected =
             listed.isNotEmpty &&
             listed.every((item) => _amountOf(item) == item.quantity);
-        final personal = widget.borrower == 'Persönlich';
+        final isPersonal = widget.borrower == personal;
         final colors = Theme.of(context).colorScheme;
         // One tab per category; when returning, only those with borrowed items.
         final tabs = widget.returning
@@ -634,7 +661,7 @@ class _TransferPageState extends State<TransferPage> {
           length: tabs.length,
           child: Scaffold(
             appBar: AppBar(
-              title: Text(switch ((widget.returning, personal)) {
+              title: Text(switch ((widget.returning, isPersonal)) {
                 (true, true) => 'Persönliches zurückgeben',
                 (true, false) => 'Von ${widget.borrower} zurückgeben',
                 (false, true) => 'Persönlich ausleihen',
@@ -884,7 +911,7 @@ String itemCount(int count) =>
 /// Who material is checked out to, as used in "… an CaEx ausleihen" or
 /// "… persönlich ausleihen".
 String checkoutTarget(String borrower) =>
-    borrower == 'Persönlich' ? 'persönlich' : 'an $borrower';
+    borrower == personal ? 'persönlich' : 'an $borrower';
 
 /// Tag of a selected age group or Persönlich, filled with its color, with a
 /// small x to remove it.
@@ -1572,6 +1599,7 @@ class _ItemDialogState extends State<ItemDialog> {
         location: location,
         quantity: quantity!,
         status: item?.status ?? itemStatuses.first,
+        borrowerName: item?.borrowerName ?? '',
         damage: item?.damage ?? 0,
         damageDescription: item?.damageDescription ?? '',
       ),
@@ -1858,7 +1886,7 @@ class _ItemTileState extends State<ItemTile> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusTag(status: item.status),
+          StatusTag(status: item.status, label: item.statusLabel),
           PopupMenuButton<_ItemAction>(
             tooltip: 'Optionen',
             onSelected: (action) => switch (action) {
@@ -2134,11 +2162,14 @@ class DamageIcon extends StatelessWidget {
   }
 }
 
-/// Small colored label showing the item's status.
+/// Small colored label showing the item's status, colored by [status]
+/// and saying [label], e.g. who has a personal item.
 class StatusTag extends StatelessWidget {
-  const StatusTag({super.key, required this.status});
+  const StatusTag({super.key, required this.status, String? label})
+    : label = label ?? status;
 
   final String status;
+  final String label;
 
   /// Dark text on light colors for readability, white on dark ones.
   static Color textColorOn(Color color) =>
@@ -2165,7 +2196,7 @@ class StatusTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        status,
+        label,
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
