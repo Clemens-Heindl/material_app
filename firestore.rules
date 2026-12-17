@@ -25,15 +25,15 @@ service cloud.firestore {
     }
 
     // Every member can read all users. Users register themselves once with
-    // the default permission, no age group and the name and email of their
+    // the default permission, no age groups and the name and email of their
     // account. Afterwards only admins can change a user, and only their
-    // permission and age group.
+    // permission and age groups.
     match /users/{uid} {
       allow read: if isMember();
       allow create: if isMember()
         && request.auth.uid == uid
         && request.resource.data.keys()
-             .hasOnly(['email', 'name', 'permission', 'ageGroup'])
+             .hasOnly(['email', 'name', 'permission', 'ageGroups'])
         && request.resource.data.email == request.auth.token.email
         // The name is "Firstname Surname" spelled as in the email.
         && request.resource.data.name.lower().replace(' ', '.')
@@ -41,13 +41,15 @@ service cloud.firestore {
         && request.resource.data.name
              .matches('[A-Z][a-z]*(-[A-Z][a-z]*)* [A-Z][a-z]*(-[A-Z][a-z]*)*')
         && request.resource.data.permission == 'Standard'
-        && request.resource.data.get('ageGroup', '') == '';
+        && request.resource.data.get('ageGroups', []) == [];
       allow update: if isMember() && isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['permission', 'ageGroup'])
-        && request.resource.data.permission in ['Standard', 'Admin']
-        && request.resource.data.get('ageGroup', '')
-             in ['', 'Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo'];
+             .hasOnly(['permission', 'ageGroups'])
+        && request.resource.data.permission
+             in ['Standard', 'Materialwart', 'Admin']
+        && request.resource.data.ageGroups is list
+        && request.resource.data.ageGroups
+             .hasOnly(['Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo']);
     }
 
     // Every category's item collection.
