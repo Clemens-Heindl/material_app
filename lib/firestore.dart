@@ -351,8 +351,8 @@ class Firestore {
   }
 
   /// Gives the given amount of each item the new [status] and
-  /// [borrowerName] in one batch,
-  /// splitting and merging entries as described in [_moveAmount]. Entries
+  /// [borrowerName] in one batch, checked out today or, when made available
+  /// again, without a date. Splitting and merging entries as described in [_moveAmount]. Entries
   /// created along the way are merge targets too, so moving several entries
   /// of the same item ends up in one entry. [allItems] are the current items
   /// used to find entries to merge into.
@@ -362,6 +362,10 @@ class Firestore {
     String borrowerName,
     List<ItemData> allItems,
   ) {
+    final now = DateTime.now();
+    final borrowedOn = status == itemStatuses.first
+        ? null
+        : DateTime(now.year, now.month, now.day);
     final batch = _db.batch();
     final known = [...allItems];
     amounts.forEach((item, amount) {
@@ -371,12 +375,16 @@ class Firestore {
                 other.id != item.id &&
                 other.status == status &&
                 other.borrowerName == borrowerName &&
+                other.borrowedOn == borrowedOn &&
                 other.isSameKindAs(item),
           )
           .firstOrNull;
       final created = _moveAmount(batch, item, amount, {
         'status': status,
         'borrowerName': borrowerName,
+        'borrowedOn': borrowedOn == null
+            ? null
+            : Timestamp.fromDate(borrowedOn),
       }, target);
       if (created != null) known.add(created);
     });
@@ -457,6 +465,7 @@ class Firestore {
               other.id != item.id &&
               other.status == item.status &&
               other.borrowerName == item.borrowerName &&
+              other.borrowedOn == item.borrowedOn &&
               other.isSameKindAs(changed),
         )
         .firstOrNull;
@@ -542,6 +551,9 @@ class ItemData {
   /// Name of the person who has the item, only set when [status] is
   /// [personal].
   String borrowerName;
+
+  /// Day the item was checked out, null while it is available.
+  DateTime? borrowedOn;
   int damage;
   String damageDescription;
 
@@ -557,6 +569,7 @@ class ItemData {
     required this.location,
     required this.status,
     this.borrowerName = '',
+    this.borrowedOn,
     this.damage = 0,
     this.damageDescription = '',
   });
@@ -599,6 +612,7 @@ class ItemData {
       location: data['location'] ?? '',
       status: data['status'] ?? 'Verfügbar',
       borrowerName: data['borrowerName'] ?? '',
+      borrowedOn: (data['borrowedOn'] as Timestamp?)?.toDate(),
       damage: data['damage'] ?? 0,
       damageDescription: data['damageDescription'] ?? '',
     );
@@ -612,6 +626,7 @@ class ItemData {
       'location': location,
       'status': status,
       'borrowerName': borrowerName,
+      'borrowedOn': borrowedOn == null ? null : Timestamp.fromDate(borrowedOn!),
       'damage': damage,
       'damageDescription': damageDescription,
     };
