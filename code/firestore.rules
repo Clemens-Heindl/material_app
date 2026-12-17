@@ -94,13 +94,22 @@ service cloud.firestore {
              .hasOnly(['Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo']);
     }
 
-    // Every category's item collection.
+    // Every category's item collection. Only material admins can change
+    // an item's name or storage place; the quantity changes with every
+    // checkout and return, so it cannot be locked here.
     match /{collection}/{document} {
       allow read, delete: if isMember()
         && collection != 'users' && collection != 'categories';
-      allow create, update: if isMember()
+      allow create: if isMember()
         && collection != 'users' && collection != 'categories'
         && isValidItem(request.resource.data);
+      allow update: if isMember()
+        && collection != 'users' && collection != 'categories'
+        && isValidItem(request.resource.data)
+        && ((request.resource.data.name == resource.data.name
+            && request.resource.data.get('location', '')
+                 == resource.data.get('location', ''))
+          || isMaterialAdmin());
     }
   }
 }
