@@ -22,8 +22,8 @@ Die App kann nur mit einer E-Mail-Adresse der Form `vorname.nachname@gruppe81.at
 
 | Rolle | Darf zusätzlich |
 | --- | --- |
-| **Standard** | Material persönlich oder für die eigenen Stufen ausleihen, Gegenstände anlegen und ihre Beschreibung ändern, Schadensmeldungen schreiben, nicht geschützte Kategorien umbenennen |
-| **Materialteam** | Name, Anzahl und Lagerort von Gegenständen ändern, Schadensmeldungen löschen, Kategorien anlegen und löschen, geschützte Kategorien bearbeiten, Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
+| **Standard** | Material persönlich oder für die eigenen Stufen ausleihen, Gegenstände anlegen und ihre Beschreibung ändern, Schadensmeldungen schreiben |
+| **Materialteam** | Name, Anzahl und Lagerort von Gegenständen ändern, Schadensmeldungen löschen, Kategorien anlegen, bearbeiten und löschen, Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
 | **Admin** | alles, was das Materialteam darf, und zusätzlich Rollen und Stufen der Mitglieder ändern |
 
 Admins können die App vorübergehend mit den Rechten einer anderen Rolle nutzen. Dazu tippen sie in „Mitglieder“ auf sich selbst und wählen eine Ansicht. Ihre gespeicherte Rolle bleibt dabei Admin.
