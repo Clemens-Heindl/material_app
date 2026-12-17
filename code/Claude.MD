@@ -9,3 +9,4 @@ Also everyone should be able to check out material for personal use or their own
 Lastly everyone should be able to write edit and remove damage reports on an item which changes the damage status from one damage state to another, the existence of no damage report gives the state 0:Funktionsfähig, writing a report allows the user to change it to either 1:Beschädigt or 2:Defekt
 Every time after youve completed a set of changes that belong together commit it with a relevant message, do this in smaller chunks
 Users have one of 3 roles: Standard, Materialteam or Admin, and can belong to several agegroups. A members page lists everyone with their role and agegroups; only admins can change them.
+Repository layout: the root only holds README.md (German, with changelog), the folder App Release Builds with release APKs named 81er-material-app-<version>-beta.apk, and the folder code with the whole Flutter project.

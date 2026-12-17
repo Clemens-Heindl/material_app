@@ -4,6 +4,10 @@
 
 Die 81er Material App verwaltet das Material der Pfadfindergruppe 81. Sie zeigt, welches Material es gibt, wo es gelagert ist, wer es gerade ausgeliehen hat und ob es beschädigt ist.
 
+## Installation
+
+Die fertigen Android-Versionen liegen im Ordner [`App Release Builds`](App%20Release%20Builds). Die neueste APK herunterladen und auf dem Handy öffnen. Eventuell muss dafür die Installation aus unbekannten Quellen erlaubt werden.
+
 ## Funktionen
 
 - **Inventar:** Material ist in Kategorien eingeteilt, z. B. Zelte, Kochutensilien oder Werkzeuge. Jeder Gegenstand hat einen Namen, eine Beschreibung, einen Lagerort und eine Anzahl. Verbrauchsmaterial kann auch ohne feste Anzahl geführt werden.
@@ -26,10 +30,13 @@ Admins können die App vorübergehend mit den Rechten einer anderen Rolle nutzen
 
 ## Einrichtung für Entwickler
 
+Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort ausgeführt.
+
 1. [Flutter](https://docs.flutter.dev/get-started/install) installieren und `flutter pub get` ausführen.
 2. In der Firebase Console des Projekts `er-material-app` unter *Authentication → Sign-in method* die Anmeldung mit **E-Mail/Passwort** aktivieren.
-3. Die Sicherheitsregeln aus `firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
+3. Die Sicherheitsregeln aus `code/firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
 4. Den ersten Admin von Hand festlegen: nach der eigenen Registrierung in Firestore im Dokument `users/<uid>` das Feld `permission` auf `Admin` setzen. Danach können Admins die Rollen der anderen in der App ändern.
+5. Eine neue Version mit `flutter build apk --release` bauen und die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` als `81er-material-app-<Version>-beta.apk` in `App Release Builds` ablegen.
 
 ## Changelog
 
