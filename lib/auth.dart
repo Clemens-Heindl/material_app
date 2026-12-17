@@ -108,6 +108,33 @@ class _LoginPageState extends State<LoginPage> {
 
   String get _localPart => _email.text.trim().toLowerCase();
 
+  /// Sends a Firebase password reset email to the entered address.
+  Future<void> _resetPassword() async {
+    if (!isValidEmailLocalPart(_localPart)) {
+      setState(() => _emailError = 'Bitte im Format vorname.nachname eingeben');
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: '$_localPart$emailDomain',
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'E-Mail zum Zurücksetzen des Passworts an '
+            '$_localPart$emailDomain gesendet',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(authErrorMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
     setState(() {
       _emailError = isValidEmailLocalPart(_localPart)
@@ -206,6 +233,11 @@ class _LoginPageState extends State<LoginPage> {
                   onPressed: _busy ? null : _submit,
                   child: Text(_signUp ? 'Registrieren' : 'Anmelden'),
                 ),
+                if (!_signUp)
+                  TextButton(
+                    onPressed: _busy ? null : _resetPassword,
+                    child: const Text('Passwort vergessen?'),
+                  ),
                 TextButton(
                   onPressed: _busy
                       ? null
