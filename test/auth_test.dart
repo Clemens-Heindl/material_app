@@ -31,4 +31,20 @@ void main() {
     item.status = 'CaEx';
     expect(item.statusLabel, 'CaEx');
   });
+
+  test('Users may only check out for themselves and their age group', () {
+    UserData user(String permission, String ageGroup) => UserData(
+      id: '',
+      email: '',
+      name: '',
+      permission: permission,
+      ageGroup: ageGroup,
+    );
+    expect(user(defaultPermission, '').allowedBorrowers, [personal]);
+    expect(user(defaultPermission, 'GuSp').allowedBorrowers, [
+      personal,
+      'GuSp',
+    ]);
+    expect(user(adminPermission, '').allowedBorrowers, borrowers);
+  });
 }

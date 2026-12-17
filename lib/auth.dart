@@ -60,12 +60,13 @@ class _RegisteredAppState extends State<RegisteredApp> {
           ),
         ),
         AsyncSnapshot(connectionState: ConnectionState.done) =>
-          StreamBuilder<bool>(
-            stream: Firestore().watchIsAdmin(widget.user.uid),
-            builder: (context, snapshot) => AdminScope(
-              isAdmin: snapshot.data ?? false,
-              child: const AppShell(),
-            ),
+          StreamBuilder<UserData>(
+            stream: Firestore().watchUser(widget.user.uid),
+            builder: (context, snapshot) => snapshot.hasData
+                ? UserScope(user: snapshot.data!, child: const AppShell())
+                : const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  ),
           ),
         _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
       },
@@ -73,19 +74,135 @@ class _RegisteredAppState extends State<RegisteredApp> {
   }
 }
 
-/// Tells the app below it whether the signed in user is an admin, so
-/// admin only options are shown to admins only.
-class AdminScope extends InheritedWidget {
-  const AdminScope({super.key, required this.isAdmin, required super.child});
+/// Provides the signed in user's live data to the app below it, so options
+/// are only shown to those allowed to use them.
+class UserScope extends InheritedWidget {
+  const UserScope({super.key, required this.user, required super.child});
 
-  final bool isAdmin;
+  final UserData user;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AdminScope>()?.isAdmin ??
-      false;
+  static UserData of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UserScope>()!.user;
 
   @override
-  bool updateShouldNotify(AdminScope oldWidget) => isAdmin != oldWidget.isAdmin;
+  bool updateShouldNotify(UserScope oldWidget) => user != oldWidget.user;
+}
+
+/// Admin page listing all members, to assign their age group and admin
+/// permission.
+class UsersPage extends StatelessWidget {
+  const UsersPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mitglieder')),
+      body: StreamBuilder<List<UserData>>(
+        stream: Firestore().watchUsers(),
+        builder: (context, snapshot) => switch (snapshot) {
+          AsyncSnapshot(hasError: true) => EmptyState(
+            icon: Icons.error_outline,
+            text: 'Fehler: ${snapshot.error}',
+          ),
+          AsyncSnapshot(hasData: false) => const Center(
+            child: CircularProgressIndicator(),
+          ),
+          _ => ListView(
+            children: [
+              for (final user in snapshot.data!)
+                ListTile(
+                  leading: CircleAvatar(
+                    child: Icon(
+                      user.isAdmin
+                          ? Icons.admin_panel_settings_outlined
+                          : Icons.person_outline,
+                    ),
+                  ),
+                  title: Text(user.name),
+                  subtitle: Text(user.email),
+                  trailing: user.ageGroup.isEmpty
+                      ? const Text('Keine Stufe')
+                      : StatusTag(status: user.ageGroup),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => UserRoleDialog(user: user),
+                  ),
+                ),
+            ],
+          ),
+        },
+      ),
+    );
+  }
+}
+
+/// Lets an admin change a member's age group and admin permission.
+class UserRoleDialog extends StatefulWidget {
+  const UserRoleDialog({super.key, required this.user});
+
+  final UserData user;
+
+  @override
+  State<UserRoleDialog> createState() => _UserRoleDialogState();
+}
+
+class _UserRoleDialogState extends State<UserRoleDialog> {
+  late String _ageGroup = widget.user.ageGroup;
+  late bool _admin = widget.user.isAdmin;
+
+  /// Admins cannot take away their own admin permission, so there is
+  /// always at least one admin left.
+  bool get _isSelf => widget.user.id == FirebaseAuth.instance.currentUser!.uid;
+
+  Future<void> _save() async {
+    final navigator = Navigator.of(context);
+    final success = await runWithErrorMessage(
+      context,
+      () => Firestore().setUserRole(
+        widget.user.id,
+        _admin ? adminPermission : defaultPermission,
+        _ageGroup,
+      ),
+    );
+    if (success) navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.user.name),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: _ageGroup,
+            decoration: const InputDecoration(labelText: 'Stufe'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Keine Stufe')),
+              for (final ageGroup in ageGroups)
+                DropdownMenuItem(value: ageGroup, child: Text(ageGroup)),
+            ],
+            onChanged: (value) => setState(() => _ageGroup = value!),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Admin'),
+            value: _admin,
+            onChanged: _isSelf
+                ? null
+                : (value) => setState(() => _admin = value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Speichern')),
+      ],
+    );
+  }
 }
 
 /// German message for a failed sign in, sign up or verification.
