@@ -66,8 +66,8 @@ class InventoryApp extends StatelessWidget {
 /// Spacing used for all page padding and gaps between cards.
 const double spacing = 16;
 
-/// Bottom navigation between damaged items, the full inventory and the age
-/// group view.
+/// Bottom navigation between damaged items, the full inventory, the age
+/// group view and the members.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -85,7 +85,7 @@ class _AppShellState extends State<AppShell> {
       // IndexedStack keeps each page's state (e.g. the age group filter).
       body: IndexedStack(
         index: _page,
-        children: const [DamagePage(), HomePage(), AgeGroupPage()],
+        children: const [DamagePage(), HomePage(), AgeGroupPage(), UsersPage()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _page,
@@ -106,6 +106,11 @@ class _AppShellState extends State<AppShell> {
             selectedIcon: Icon(Icons.groups),
             label: 'Stufen',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            selectedIcon: Icon(Icons.badge),
+            label: 'Mitglieder',
+          ),
         ],
       ),
     );
@@ -125,14 +130,6 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             title: const Text('81er Material App'),
             actions: [
-              if (UserScope.of(context).isAdmin)
-                IconButton(
-                  tooltip: 'Mitglieder',
-                  icon: const Icon(Icons.manage_accounts_outlined),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (context) => const UsersPage()),
-                  ),
-                ),
               IconButton(
                 tooltip: 'Abmelden',
                 icon: const Icon(Icons.logout),

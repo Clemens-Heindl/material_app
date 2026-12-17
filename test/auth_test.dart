@@ -33,18 +33,19 @@ void main() {
   });
 
   test('Users may only check out for themselves and their age group', () {
-    UserData user(String permission, String ageGroup) => UserData(
+    UserData user(String permission, List<String> ageGroups) => UserData(
       id: '',
       email: '',
       name: '',
       permission: permission,
-      ageGroup: ageGroup,
+      ageGroups: ageGroups,
     );
-    expect(user(defaultPermission, '').allowedBorrowers, [personal]);
-    expect(user(defaultPermission, 'GuSp').allowedBorrowers, [
+    expect(user(defaultPermission, []).allowedBorrowers, [personal]);
+    expect(user('Materialwart', ['RaRo', 'GuSp']).allowedBorrowers, [
       personal,
       'GuSp',
+      'RaRo',
     ]);
-    expect(user(adminPermission, '').allowedBorrowers, borrowers);
+    expect(user(adminPermission, []).allowedBorrowers, borrowers);
   });
 }
