@@ -1176,7 +1176,8 @@ Future<bool> runWithErrorMessage(
 /// Card for one category showing its icon, name and item count.
 /// Tapping opens the category's items; the menu edits or deletes it.
 /// Essential categories are marked with a lock. Only material admins can
-/// edit or delete categories, so only they get the menu.
+/// edit or delete categories, and only admins protected ones, so only they
+/// get the menu.
 class CategoryCard extends StatelessWidget {
   const CategoryCard({
     super.key,
@@ -1233,7 +1234,7 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (UserScope.of(context).isMaterialAdmin) _menu(context),
+                  if (_canEdit(context)) _menu(context),
                 ],
               ),
               const Spacer(),
@@ -1306,6 +1307,13 @@ class CategoryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  bool _canEdit(BuildContext context) {
+    final user = UserScope.of(context);
+    return categories.isEssential(category)
+        ? user.isAdmin
+        : user.isMaterialAdmin;
   }
 
   Widget _menu(BuildContext context) {
