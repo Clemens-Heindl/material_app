@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'firestore.dart';
 import 'main.dart';
 
+/// Name of the signed in user, taken from their email.
+String currentUserName() =>
+    nameFromEmail(FirebaseAuth.instance.currentUser!.email!);
+
 /// Shows the login until the user is signed in with a verified email,
 /// then registers them and opens the app.
 class AuthGate extends StatelessWidget {
