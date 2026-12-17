@@ -125,6 +125,14 @@ class HomePage extends StatelessWidget {
           appBar: AppBar(
             title: const Text('81er Material App'),
             actions: [
+              if (UserScope.of(context).isAdmin)
+                IconButton(
+                  tooltip: 'Mitglieder',
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (context) => const UsersPage()),
+                  ),
+                ),
               IconButton(
                 tooltip: 'Abmelden',
                 icon: const Icon(Icons.logout),
@@ -361,7 +369,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
       builder: (context) => BorrowerPicker(
         title: returning ? 'Wer gibt zurück?' : 'Für wen wird ausgeliehen?',
         returning: returning,
-        canReturnAll: AdminScope.of(context),
+        user: UserScope.of(context),
       ),
     );
   }
@@ -422,24 +430,25 @@ class BorrowerPicker extends StatelessWidget {
     super.key,
     required this.title,
     this.returning = false,
-    this.canReturnAll = false,
+    required this.user,
   });
 
   final String title;
 
   /// When returning, only borrowers that currently have items are listed,
-  /// plus the admin option [all] if [canReturnAll].
+  /// plus the admin option [all] for admins.
   final bool returning;
 
-  /// Whether the user is an admin and may return everything at once.
-  final bool canReturnAll;
+  /// The signed in user: checking out only offers whom they may check out
+  /// for, and only admins may return everything at once.
+  final UserData user;
 
   /// Returned when the admin option for everyone was chosen.
   static const String all = 'Alle';
 
   @override
   Widget build(BuildContext context) {
-    if (!returning) return _buildList(context, borrowers);
+    if (!returning) return _buildList(context, user.allowedBorrowers);
     return StreamBuilder<List<ItemData>>(
       stream: Firestore().watchAllItems(),
       builder: (context, snapshot) {
@@ -455,11 +464,11 @@ class BorrowerPicker extends StatelessWidget {
                   child: Center(child: CircularProgressIndicator()),
                 );
         }
-        final me = currentUserName();
         // Personal items can only be returned by the one who has them.
         final statuses = {
           for (final item in items)
-            if (item.status != personal || item.borrowerName == me) item.status,
+            if (item.status != personal || item.borrowerName == user.name)
+              item.status,
         };
         return _buildList(
           context,
@@ -515,7 +524,7 @@ class BorrowerPicker extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
-            if (returning && canReturnAll && anyBorrowed) ...[
+            if (returning && user.isAdmin && anyBorrowed) ...[
               const Divider(),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
@@ -1186,7 +1195,8 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (!essential || AdminScope.of(context)) _menu(context),
+                  if (!essential || UserScope.of(context).isAdmin)
+                    _menu(context),
                 ],
               ),
               const Spacer(),

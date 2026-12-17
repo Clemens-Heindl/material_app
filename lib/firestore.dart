@@ -105,7 +105,8 @@ class Firestore {
   }
 
   /// Registers a verified user in the users collection on their first login,
-  /// with the name taken from their email and the default permission.
+  /// with the name taken from their email, the default permission and no
+  /// age group yet.
   Future<void> ensureUser(String uid, String email) async {
     final doc = _db.collection('users').doc(uid);
     if (!(await doc.get()).exists) {
@@ -113,17 +114,39 @@ class Firestore {
         'email': email,
         'name': nameFromEmail(email),
         'permission': defaultPermission,
+        'ageGroup': '',
       });
     }
   }
 
-  /// Whether the given user currently has the admin permission.
-  Stream<bool> watchIsAdmin(String uid) {
+  /// Live data of the given user.
+  Stream<UserData> watchUser(String uid) {
     return _db
         .collection('users')
         .doc(uid)
         .snapshots()
-        .map((snapshot) => snapshot.data()?['permission'] == adminPermission);
+        .map((snapshot) => UserData.fromMap(uid, snapshot.data() ?? const {}));
+  }
+
+  /// Live list of all users, sorted by name.
+  Stream<List<UserData>> watchUsers() {
+    return _db
+        .collection('users')
+        .orderBy('name')
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => UserData.fromMap(doc.id, doc.data()))
+              .toList(),
+        );
+  }
+
+  /// Sets a user's permission and age group; only admins may do this.
+  Future<void> setUserRole(String uid, String permission, String ageGroup) {
+    return _db.collection('users').doc(uid).update({
+      'permission': permission,
+      'ageGroup': ageGroup,
+    });
   }
 
   /// Live list of all categories together with the protected essentials.
@@ -426,6 +449,42 @@ class Firestore {
     final batch = _db.batch();
     _moveAmount(batch, item, item.unlimited ? null : affected, changes, target);
     await batch.commit();
+  }
+}
+
+class UserData {
+  const UserData({
+    required this.id,
+    required this.email,
+    required this.name,
+    required this.permission,
+    required this.ageGroup,
+  });
+
+  final String id;
+  final String email;
+  final String name;
+  final String permission;
+
+  /// The user's age group, empty until an admin assigns one.
+  final String ageGroup;
+
+  bool get isAdmin => permission == adminPermission;
+
+  /// Who this user may check out material for: admins for everyone,
+  /// others only for themselves and their own age group.
+  List<String> get allowedBorrowers => isAdmin
+      ? borrowers
+      : [personal, if (ageGroups.contains(ageGroup)) ageGroup];
+
+  factory UserData.fromMap(String id, Map<String, dynamic> data) {
+    return UserData(
+      id: id,
+      email: data['email'] ?? '',
+      name: data['name'] ?? '',
+      permission: data['permission'] ?? defaultPermission,
+      ageGroup: data['ageGroup'] ?? '',
+    );
   }
 }
 
