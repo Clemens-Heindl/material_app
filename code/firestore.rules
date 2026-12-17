@@ -46,17 +46,14 @@ service cloud.firestore {
     }
 
     // The document holding the category list and the protected essentials.
-    // Only material admins can add or delete categories or change the
-    // essentials; others can only rename categories that are not protected.
-    // It is never deleted.
+    // Any member may create it with the defaults on first start, but only
+    // material admins can add, rename or delete categories. It is never
+    // deleted.
     match /categories/categories {
       allow read: if isMember();
       allow create: if isMember() && isValidCategories(request.resource.data);
       allow update: if isMember() && isValidCategories(request.resource.data)
-        && (isMaterialAdmin()
-          || (request.resource.data.essentials == resource.data.essentials
-            && request.resource.data.categories.size()
-                 == resource.data.categories.size()));
+        && isMaterialAdmin();
       allow delete: if false;
     }
 

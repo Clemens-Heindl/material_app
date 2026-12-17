@@ -1176,7 +1176,7 @@ Future<bool> runWithErrorMessage(
 /// Card for one category showing its icon, name and item count.
 /// Tapping opens the category's items; the menu edits or deletes it.
 /// Essential categories are marked with a lock. Only material admins can
-/// edit them or delete any category; others see only what they may do.
+/// edit or delete categories, so only they get the menu.
 class CategoryCard extends StatelessWidget {
   const CategoryCard({
     super.key,
@@ -1233,7 +1233,7 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (_actions(context).isNotEmpty) _menu(context),
+                  if (UserScope.of(context).isMaterialAdmin) _menu(context),
                 ],
               ),
               const Spacer(),
@@ -1308,15 +1308,7 @@ class CategoryCard extends StatelessWidget {
     );
   }
 
-  /// What the user may do with this category: material admins everything,
-  /// others only edit categories that are not protected.
-  List<_CategoryAction> _actions(BuildContext context) {
-    if (UserScope.of(context).isMaterialAdmin) return _CategoryAction.values;
-    return [if (!categories.isEssential(category)) _CategoryAction.edit];
-  }
-
   Widget _menu(BuildContext context) {
-    final actions = _actions(context);
     return PopupMenuButton<_CategoryAction>(
       tooltip: 'Optionen',
       // Compact, as tall as the category icon next to it.
@@ -1327,23 +1319,21 @@ class CategoryCard extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       onSelected: (action) => _onAction(context, action),
-      itemBuilder: (context) => [
-        if (actions.contains(_CategoryAction.edit))
-          const PopupMenuItem(
-            value: _CategoryAction.edit,
-            child: ListTile(
-              leading: Icon(Icons.edit_outlined),
-              title: Text('Bearbeiten'),
-            ),
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: _CategoryAction.edit,
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Bearbeiten'),
           ),
-        if (actions.contains(_CategoryAction.delete))
-          const PopupMenuItem(
-            value: _CategoryAction.delete,
-            child: ListTile(
-              leading: Icon(Icons.delete_outline),
-              title: Text('Löschen'),
-            ),
+        ),
+        PopupMenuItem(
+          value: _CategoryAction.delete,
+          child: ListTile(
+            leading: Icon(Icons.delete_outline),
+            title: Text('Löschen'),
           ),
+        ),
       ],
     );
   }
