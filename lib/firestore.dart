@@ -47,14 +47,16 @@ const String emailDomain = '@gruppe81.at';
 /// Permission every newly registered user gets.
 const String defaultPermission = 'Standard';
 
-/// Permission for editing protected categories, returning everything and
-/// managing users.
+/// Permission for the material admin rights, see [UserData.isMaterialAdmin].
+const String materialwartPermission = 'Materialwart';
+
+/// Permission for the material admin rights and managing users.
 const String adminPermission = 'Admin';
 
 /// All roles a user can have, from the fewest rights to the most.
 const List<String> permissions = [
   defaultPermission,
-  'Materialwart',
+  materialwartPermission,
   adminPermission,
 ];
 
@@ -481,12 +483,18 @@ class UserData {
   /// The age groups the user belongs to, assigned by admins.
   final List<String> ageGroups;
 
+  /// Admins can manage users, besides being material admins.
   bool get isAdmin => permission == adminPermission;
 
-  /// Who this user may check out material for: admins for everyone,
+  /// Material admins (admins and Materialwarte) can edit and delete
+  /// protected categories, return everything at once and check out for
+  /// every age group.
+  bool get isMaterialAdmin => isAdmin || permission == materialwartPermission;
+
+  /// Who this user may check out material for: material admins for everyone,
   /// others only for themselves and their own age groups.
   List<String> get allowedBorrowers =>
-      isAdmin ? borrowers : borrowers.where(_mayBorrowFor).toList();
+      isMaterialAdmin ? borrowers : borrowers.where(_mayBorrowFor).toList();
 
   bool _mayBorrowFor(String borrower) =>
       borrower == personal || ageGroups.contains(borrower);

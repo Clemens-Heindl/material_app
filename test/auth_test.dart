@@ -41,11 +41,13 @@ void main() {
       ageGroups: ageGroups,
     );
     expect(user(defaultPermission, []).allowedBorrowers, [personal]);
-    expect(user('Materialwart', ['RaRo', 'GuSp']).allowedBorrowers, [
+    expect(user(defaultPermission, ['RaRo', 'GuSp']).allowedBorrowers, [
       personal,
       'GuSp',
       'RaRo',
     ]);
     expect(user(adminPermission, []).allowedBorrowers, borrowers);
+    expect(user(materialwartPermission, []).allowedBorrowers, borrowers);
+    expect(user(materialwartPermission, []).isAdmin, isFalse);
   });
 }

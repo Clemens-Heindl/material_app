@@ -96,7 +96,7 @@ class UsersPage extends StatelessWidget {
   /// Icon per role, from regular members to admins.
   static const Map<String, IconData> icons = {
     defaultPermission: Icons.person_outline,
-    'Materialwart': Icons.inventory_2_outlined,
+    materialwartPermission: Icons.inventory_2_outlined,
     adminPermission: Icons.admin_panel_settings_outlined,
   };
 
