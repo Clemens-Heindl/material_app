@@ -44,6 +44,9 @@ const String emailDomain = '@gruppe81.at';
 /// Permission every newly registered user gets.
 const String defaultPermission = 'Standard';
 
+/// Permission for editing protected categories and returning everything.
+const String adminPermission = 'Admin';
+
 /// Whether [localPart] (the email before [emailDomain]) has the form
 /// firstname.surname, with hyphens allowed in double names.
 bool isValidEmailLocalPart(String localPart) =>
@@ -101,6 +104,15 @@ class Firestore {
         'permission': defaultPermission,
       });
     }
+  }
+
+  /// Whether the given user currently has the admin permission.
+  Stream<bool> watchIsAdmin(String uid) {
+    return _db
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .map((snapshot) => snapshot.data()?['permission'] == adminPermission);
   }
 
   /// Live list of all categories together with the protected essentials.

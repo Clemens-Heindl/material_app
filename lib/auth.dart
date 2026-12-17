@@ -56,11 +56,32 @@ class _RegisteredAppState extends State<RegisteredApp> {
           ),
         ),
         AsyncSnapshot(connectionState: ConnectionState.done) =>
-          const AppShell(),
+          StreamBuilder<bool>(
+            stream: Firestore().watchIsAdmin(widget.user.uid),
+            builder: (context, snapshot) => AdminScope(
+              isAdmin: snapshot.data ?? false,
+              child: const AppShell(),
+            ),
+          ),
         _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
       },
     );
   }
+}
+
+/// Tells the app below it whether the signed in user is an admin, so
+/// admin only options are shown to admins only.
+class AdminScope extends InheritedWidget {
+  const AdminScope({super.key, required this.isAdmin, required super.child});
+
+  final bool isAdmin;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AdminScope>()?.isAdmin ??
+      false;
+
+  @override
+  bool updateShouldNotify(AdminScope oldWidget) => isAdmin != oldWidget.isAdmin;
 }
 
 /// German message for a failed sign in, sign up or verification.
