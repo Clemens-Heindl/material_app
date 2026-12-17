@@ -1954,63 +1954,67 @@ class _ItemTileState extends State<ItemTile> {
                   ),
               ],
             ),
+      // The damage overview has its own buttons below the tile instead of
+      // the menu, and only names the status when the item is not available.
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusTag(
-            status: item.status,
-            label: [
-              item.statusLabel,
-              if (item.borrowedOn case final date?) dayMonth(date),
-            ].join(' · '),
-          ),
-          PopupMenuButton<_ItemAction>(
-            tooltip: 'Optionen',
-            onSelected: (action) => switch (action) {
-              _ItemAction.edit => _edit(context),
-              _ItemAction.delete => _delete(context),
-              _ItemAction.writeReport => _editReport(context),
-              _ItemAction.deleteReport => _deleteReport(context),
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: _ItemAction.writeReport,
-                child: ListTile(
-                  leading: const Icon(Icons.report_outlined),
-                  title: Text(
-                    item.damage == 0
-                        ? 'Schadensmeldung schreiben'
-                        : 'Schadensmeldung bearbeiten',
-                  ),
-                ),
-              ),
-              // Only material admins remove damage reports.
-              if (item.damage > 0 && UserScope.of(context).isMaterialAdmin)
-                const PopupMenuItem(
-                  value: _ItemAction.deleteReport,
+          if (!overview || item.status != itemStatuses.first)
+            StatusTag(
+              status: item.status,
+              label: [
+                item.statusLabel,
+                if (item.borrowedOn case final date?) dayMonth(date),
+              ].join(' · '),
+            ),
+          if (!overview)
+            PopupMenuButton<_ItemAction>(
+              tooltip: 'Optionen',
+              onSelected: (action) => switch (action) {
+                _ItemAction.edit => _edit(context),
+                _ItemAction.delete => _delete(context),
+                _ItemAction.writeReport => _editReport(context),
+                _ItemAction.deleteReport => _deleteReport(context),
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: _ItemAction.writeReport,
                   child: ListTile(
-                    leading: Icon(Icons.healing_outlined),
-                    title: Text('Schadensmeldung löschen'),
+                    leading: const Icon(Icons.report_outlined),
+                    title: Text(
+                      item.damage == 0
+                          ? 'Schadensmeldung schreiben'
+                          : 'Schadensmeldung bearbeiten',
+                    ),
                   ),
                 ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: _ItemAction.edit,
-                child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('Bearbeiten'),
-                ),
-              ),
-              if (UserScope.of(context).isMaterialAdmin)
+                // Only material admins remove damage reports.
+                if (item.damage > 0 && UserScope.of(context).isMaterialAdmin)
+                  const PopupMenuItem(
+                    value: _ItemAction.deleteReport,
+                    child: ListTile(
+                      leading: Icon(Icons.healing_outlined),
+                      title: Text('Schadensmeldung löschen'),
+                    ),
+                  ),
+                const PopupMenuDivider(),
                 const PopupMenuItem(
-                  value: _ItemAction.delete,
+                  value: _ItemAction.edit,
                   child: ListTile(
-                    leading: Icon(Icons.delete_outline),
-                    title: Text('Löschen'),
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Bearbeiten'),
                   ),
                 ),
-            ],
-          ),
+                if (UserScope.of(context).isMaterialAdmin)
+                  const PopupMenuItem(
+                    value: _ItemAction.delete,
+                    child: ListTile(
+                      leading: Icon(Icons.delete_outline),
+                      title: Text('Löschen'),
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );
