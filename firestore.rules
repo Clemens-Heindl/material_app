@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only verified members with a firstname.surname@gruppe81.at address.
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('[a-z-]+[.][a-z-]+@gruppe81[.]at');
+    }
+
+    // Users register themselves once with the default permission and the
+    // name taken from their email. They cannot change it afterwards, so
+    // nobody can raise their own permission.
+    match /users/{uid} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'permission'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name.lower().replace(' ', '.')
+             == request.auth.token.email.split('@')[0]
+        && request.resource.data.permission == 'Standard';
+    }
+
+    // The categories document and every category's item collection.
+    match /{collection}/{document} {
+      allow read, write: if isMember() && collection != 'users';
+    }
+  }
+}
