@@ -65,6 +65,40 @@ class InventoryApp extends StatelessWidget {
   }
 }
 
+/// Shown while an admin views the app as another role, to end that view.
+class ViewBar extends StatelessWidget {
+  const ViewBar({super.key, required this.view});
+
+  final String view;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(spacing, 4, 8, 4),
+        child: Row(
+          children: [
+            Icon(Icons.visibility_outlined, color: colors.onTertiaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Ansicht als $view',
+                style: TextStyle(color: colors.onTertiaryContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: () => UserScope.setView(context, null),
+              child: const Text('Beenden'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Spacing used for all page padding and gaps between cards.
 const double spacing = 16;
 
@@ -89,29 +123,35 @@ class _AppShellState extends State<AppShell> {
         index: _page,
         children: const [DamagePage(), HomePage(), AgeGroupPage(), UsersPage()],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _page,
-        onDestinationSelected: (page) => setState(() => _page = page),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.report_problem_outlined),
-            selectedIcon: Icon(Icons.report_problem),
-            label: 'Schäden',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Inventar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups),
-            label: 'Stufen',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.badge_outlined),
-            selectedIcon: Icon(Icons.badge),
-            label: 'Mitglieder',
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (UserScope.viewOf(context) case final view?) ViewBar(view: view),
+          NavigationBar(
+            selectedIndex: _page,
+            onDestinationSelected: (page) => setState(() => _page = page),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.report_problem_outlined),
+                selectedIcon: Icon(Icons.report_problem),
+                label: 'Schäden',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2),
+                label: 'Inventar',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.groups_outlined),
+                selectedIcon: Icon(Icons.groups),
+                label: 'Stufen',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.badge_outlined),
+                selectedIcon: Icon(Icons.badge),
+                label: 'Mitglieder',
+              ),
+            ],
           ),
         ],
       ),

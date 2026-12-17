@@ -1,4 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:material_app/auth.dart';
 
 import 'package:material_app/firestore.dart';
 
@@ -49,5 +52,37 @@ void main() {
     expect(user(adminPermission, []).allowedBorrowers, borrowers);
     expect(user(materialwartPermission, []).allowedBorrowers, borrowers);
     expect(user(materialwartPermission, []).isAdmin, isFalse);
+  });
+
+  testWidgets('Admins get the permissions of the role they view', (
+    tester,
+  ) async {
+    UserData? seen;
+    Future<void> pump(String permission, String? view) => tester.pumpWidget(
+      UserScope(
+        user: UserData(
+          id: '',
+          email: '',
+          name: '',
+          permission: permission,
+          ageGroups: const [],
+        ),
+        view: view,
+        child: Builder(
+          builder: (context) {
+            seen = UserScope.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    await pump(adminPermission, null);
+    expect(seen!.isAdmin, isTrue);
+    await pump(adminPermission, defaultPermission);
+    expect(seen!.isMaterialAdmin, isFalse);
+    // Only admins can view the app as another role.
+    await pump(defaultPermission, adminPermission);
+    expect(seen!.isAdmin, isFalse);
   });
 }

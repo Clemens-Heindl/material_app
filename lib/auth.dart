@@ -72,19 +72,54 @@ class _RegisteredAppState extends State<RegisteredApp> {
 /// Provides the signed in user's live data to the whole app, so options are
 /// only shown to those allowed to use them. [user] is null while nobody
 /// verified is signed in.
+///
+/// Admins can view the app as another role ([view]); they then get only
+/// that role's permissions in the app, while their stored role stays Admin.
 class UserScope extends InheritedWidget {
-  const UserScope({super.key, required this.user, required super.child});
+  const UserScope({
+    super.key,
+    required this.user,
+    this.view,
+    this.onViewChanged,
+    required super.child,
+  });
 
+  /// The user as stored, with their real permission.
   final UserData? user;
 
-  static UserData? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<UserScope>()?.user;
+  /// The role an admin views the app as, null for their own.
+  final String? view;
+  final ValueChanged<String?>? onViewChanged;
+
+  static UserScope? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UserScope>();
+
+  /// The signed in user with the permissions the app grants them right
+  /// now: those of the viewed role while an admin views the app as one.
+  static UserData? maybeOf(BuildContext context) {
+    final scope = _of(context);
+    final user = scope?.user;
+    final view = viewOf(context);
+    return view == null ? user : user!.withPermission(view);
+  }
 
   /// The signed in user, for pages only reachable once signed in.
   static UserData of(BuildContext context) => maybeOf(context)!;
 
+  /// The role the signed in admin views the app as, null if none. Only
+  /// admins can view the app as another role.
+  static String? viewOf(BuildContext context) {
+    final scope = _of(context);
+    return scope?.user?.isAdmin == true ? scope!.view : null;
+  }
+
+  /// Starts viewing the app as [view], or ends it with null.
+  static void setView(BuildContext context, String? view) =>
+      _of(context)?.onViewChanged?.call(view);
+
   @override
-  bool updateShouldNotify(UserScope oldWidget) => user != oldWidget.user;
+  bool updateShouldNotify(UserScope oldWidget) =>
+      user != oldWidget.user || view != oldWidget.view;
 }
 
 /// Puts a [UserScope] above every page and dialog of the app, following
@@ -134,12 +169,19 @@ class _LiveUserScope extends StatefulWidget {
 class _LiveUserScopeState extends State<_LiveUserScope> {
   late final Stream<UserData> _user = Firestore().watchUser(widget.uid);
 
+  /// The role this admin views the app as, see [UserScope.view].
+  String? _view;
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<UserData>(
       stream: _user,
-      builder: (context, snapshot) =>
-          UserScope(user: snapshot.data, child: widget.child),
+      builder: (context, snapshot) => UserScope(
+        user: snapshot.data,
+        view: _view,
+        onViewChanged: (view) => setState(() => _view = view),
+        child: widget.child,
+      ),
     );
   }
 }
@@ -158,7 +200,11 @@ class UsersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = UserScope.of(context).isAdmin;
+    final me = UserScope.of(context);
+    // Admins edit everyone; while viewing the app as another role, they can
+    // still open their own entry to end the view.
+    bool canEdit(UserData user) =>
+        me.isAdmin || (user.id == me.id && UserScope.viewOf(context) != null);
     return Scaffold(
       appBar: AppBar(title: const Text('Mitglieder')),
       body: StreamBuilder<List<UserData>>(
@@ -194,8 +240,10 @@ class UsersPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  trailing: isAdmin ? const Icon(Icons.edit_outlined) : null,
-                  onTap: isAdmin
+                  trailing: canEdit(user)
+                      ? const Icon(Icons.edit_outlined)
+                      : null,
+                  onTap: canEdit(user)
                       ? () => showDialog<void>(
                           context: context,
                           builder: (context) => UserRoleDialog(user: user),
@@ -210,7 +258,8 @@ class UsersPage extends StatelessWidget {
   }
 }
 
-/// Lets an admin change a member's role and age groups.
+/// Lets an admin change a member's role and age groups. For themselves,
+/// the role instead picks which role they view the app as.
 class UserRoleDialog extends StatefulWidget {
   const UserRoleDialog({super.key, required this.user});
 
@@ -221,24 +270,39 @@ class UserRoleDialog extends StatefulWidget {
 }
 
 class _UserRoleDialogState extends State<UserRoleDialog> {
-  late String _permission = widget.user.permission;
+  /// Admins never change their own stored role, so there is always at
+  /// least one admin left; they only pick the role they view the app as.
+  late final bool _isSelf =
+      widget.user.id == FirebaseAuth.instance.currentUser!.uid;
+  late String _permission = _isSelf
+      ? UserScope.viewOf(context) ?? adminPermission
+      : widget.user.permission;
   late final Set<String> _ageGroups = {...widget.user.ageGroups};
 
-  /// Admins cannot change their own role, so there is always at least one
-  /// admin left.
-  bool get _isSelf => widget.user.id == FirebaseAuth.instance.currentUser!.uid;
+  /// Age groups are only changed with admin permissions, not while viewing
+  /// the app as another role.
+  bool get _canEditAgeGroups => UserScope.of(context).isAdmin;
 
   Future<void> _save() async {
     final navigator = Navigator.of(context);
-    final success = await runWithErrorMessage(
-      context,
-      () => Firestore().setUserRole(
-        widget.user.id,
-        _permission,
-        ageGroups.where(_ageGroups.contains).toList(),
-      ),
-    );
-    if (success) navigator.pop();
+    if (_canEditAgeGroups) {
+      final success = await runWithErrorMessage(
+        context,
+        () => Firestore().setUserRole(
+          widget.user.id,
+          _isSelf ? widget.user.permission : _permission,
+          ageGroups.where(_ageGroups.contains).toList(),
+        ),
+      );
+      if (!success || !mounted) return;
+    }
+    if (_isSelf) {
+      UserScope.setView(
+        context,
+        _permission == adminPermission ? null : _permission,
+      );
+    }
+    navigator.pop();
   }
 
   @override
@@ -251,7 +315,19 @@ class _UserRoleDialogState extends State<UserRoleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Rolle', style: theme.textTheme.titleSmall),
+            Text(
+              _isSelf ? 'Ansicht' : 'Rolle',
+              style: theme.textTheme.titleSmall,
+            ),
+            if (_isSelf)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  'Nutze die App mit den Rechten einer anderen Rolle. '
+                  'Deine Rolle bleibt Admin, du kannst jederzeit hierher '
+                  'zurückkehren.',
+                ),
+              ),
             const SizedBox(height: 8),
             RadioGroup<String>(
               groupValue: _permission,
@@ -263,30 +339,31 @@ class _UserRoleDialogState extends State<UserRoleDialog> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(permission),
                       value: permission,
-                      enabled: !_isSelf,
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: spacing),
-            Text('Stufen', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final ageGroup in ageGroups)
-                  FilterChip(
-                    label: Text(ageGroup),
-                    selected: _ageGroups.contains(ageGroup),
-                    onSelected: (selected) => setState(
-                      () => selected
-                          ? _ageGroups.add(ageGroup)
-                          : _ageGroups.remove(ageGroup),
+            if (_canEditAgeGroups) ...[
+              const SizedBox(height: spacing),
+              Text('Stufen', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final ageGroup in ageGroups)
+                    FilterChip(
+                      label: Text(ageGroup),
+                      selected: _ageGroups.contains(ageGroup),
+                      onSelected: (selected) => setState(
+                        () => selected
+                            ? _ageGroups.add(ageGroup)
+                            : _ageGroups.remove(ageGroup),
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
