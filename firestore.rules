@@ -15,6 +15,15 @@ service cloud.firestore {
         .data.permission == 'Admin';
     }
 
+    // The document listing all categories. Only admins can change the
+    // protected essentials, which renaming or deleting one of them does.
+    match /categories/categories {
+      allow read, create: if isMember();
+      allow update: if isMember() && (isAdmin()
+        || request.resource.data.essentials == resource.data.essentials);
+      allow delete: if isMember() && isAdmin();
+    }
+
     // Every member can read all users. Users register themselves once with
     // the default permission and the name and email of their account.
     // Afterwards only admins can change a user, and only their permission.
@@ -36,9 +45,10 @@ service cloud.firestore {
         && request.resource.data.permission in ['Standard', 'Admin'];
     }
 
-    // The categories document and every category's item collection.
+    // Every category's item collection.
     match /{collection}/{document} {
-      allow read, write: if isMember() && collection != 'users';
+      allow read, write: if isMember()
+        && collection != 'users' && collection != 'categories';
     }
   }
 }
