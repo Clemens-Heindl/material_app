@@ -32,7 +32,8 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-/// Saves the verified user in the users collection, then shows the app.
+/// Saves the verified user in the users collection, then shows the app
+/// once their data from [UserScope] is there.
 class RegisteredApp extends StatefulWidget {
   const RegisteredApp({super.key, required this.user});
 
@@ -59,33 +60,88 @@ class _RegisteredAppState extends State<RegisteredApp> {
             text: 'Fehler: ${snapshot.error}',
           ),
         ),
-        AsyncSnapshot(connectionState: ConnectionState.done) =>
-          StreamBuilder<UserData>(
-            stream: Firestore().watchUser(widget.user.uid),
-            builder: (context, snapshot) => snapshot.hasData
-                ? UserScope(user: snapshot.data!, child: const AppShell())
-                : const Scaffold(
-                    body: Center(child: CircularProgressIndicator()),
-                  ),
-          ),
+        AsyncSnapshot(connectionState: ConnectionState.done)
+            when UserScope.maybeOf(context) != null =>
+          const AppShell(),
         _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
       },
     );
   }
 }
 
-/// Provides the signed in user's live data to the app below it, so options
-/// are only shown to those allowed to use them.
+/// Provides the signed in user's live data to the whole app, so options are
+/// only shown to those allowed to use them. [user] is null while nobody
+/// verified is signed in.
 class UserScope extends InheritedWidget {
   const UserScope({super.key, required this.user, required super.child});
 
-  final UserData user;
+  final UserData? user;
 
-  static UserData of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<UserScope>()!.user;
+  static UserData? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UserScope>()?.user;
+
+  /// The signed in user, for pages only reachable once signed in.
+  static UserData of(BuildContext context) => maybeOf(context)!;
 
   @override
   bool updateShouldNotify(UserScope oldWidget) => user != oldWidget.user;
+}
+
+/// Puts a [UserScope] above every page and dialog of the app, following
+/// sign in and sign out.
+class UserScopeProvider extends StatefulWidget {
+  const UserScopeProvider({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<UserScopeProvider> createState() => _UserScopeProviderState();
+}
+
+class _UserScopeProviderState extends State<UserScopeProvider> {
+  late final Stream<User?> _auth = FirebaseAuth.instance.userChanges();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: _auth,
+      builder: (context, snapshot) {
+        final user = snapshot.data;
+        if (user == null || !user.emailVerified) {
+          return UserScope(user: null, child: widget.child);
+        }
+        return _LiveUserScope(
+          key: ValueKey(user.uid),
+          uid: user.uid,
+          child: widget.child,
+        );
+      },
+    );
+  }
+}
+
+/// [UserScope] with the live data of the user with [uid].
+class _LiveUserScope extends StatefulWidget {
+  const _LiveUserScope({super.key, required this.uid, required this.child});
+
+  final String uid;
+  final Widget child;
+
+  @override
+  State<_LiveUserScope> createState() => _LiveUserScopeState();
+}
+
+class _LiveUserScopeState extends State<_LiveUserScope> {
+  late final Stream<UserData> _user = Firestore().watchUser(widget.uid);
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<UserData>(
+      stream: _user,
+      builder: (context, snapshot) =>
+          UserScope(user: snapshot.data, child: widget.child),
+    );
+  }
 }
 
 /// Tab listing all members with their role and age groups. Admins can tap
