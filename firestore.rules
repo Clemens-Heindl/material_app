@@ -15,10 +15,10 @@ service cloud.firestore {
         .data.permission == 'Admin';
     }
 
-    // Admins and Materialwarte, who manage the protected categories.
+    // Admins and the Materialteam, who manage the protected categories.
     function isMaterialAdmin() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid))
-        .data.permission in ['Admin', 'Materialwart'];
+        .data.permission in ['Admin', 'Materialteam'];
     }
 
     // The document listing all categories. Only material admins can add or
@@ -55,7 +55,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['permission', 'ageGroups'])
         && request.resource.data.permission
-             in ['Standard', 'Materialwart', 'Admin']
+             in ['Standard', 'Materialteam', 'Admin']
         && request.resource.data.ageGroups is list
         && request.resource.data.ageGroups
              .hasOnly(['Bieber', 'WiWö', 'GuSp', 'CaEx', 'RaRo']);
