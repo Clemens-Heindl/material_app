@@ -21,11 +21,12 @@ service cloud.firestore {
         .data.permission in ['Admin', 'Materialteam'];
     }
 
-    // An item as the app stores it. Items saved before borrowerName and
-    // borrowedOn existed may lack them.
+    // An item as the app stores it. Items saved before borrowerName,
+    // borrowedOn, damageReporter and damageReportedOn existed may lack them.
     function isValidItem(d) {
       return d.keys().hasOnly(['name', 'quantity', 'description', 'location',
-          'status', 'borrowerName', 'borrowedOn', 'damage', 'damageDescription'])
+          'status', 'borrowerName', 'borrowedOn', 'damage', 'damageDescription',
+          'damageReporter', 'damageReportedOn'])
         && d.keys().hasAll(['name', 'quantity', 'description', 'status',
           'damage', 'damageDescription'])
         && d.name is string && d.name.size() > 0
@@ -38,7 +39,10 @@ service cloud.firestore {
         && (!('borrowedOn' in d) || d.borrowedOn == null
           || d.borrowedOn is timestamp)
         && d.damage in [0, 1, 2]
-        && d.damageDescription is string;
+        && d.damageDescription is string
+        && (!('damageReporter' in d) || d.damageReporter is string)
+        && (!('damageReportedOn' in d) || d.damageReportedOn == null
+          || d.damageReportedOn is timestamp);
     }
 
     // The document holding the category list and the protected essentials.
