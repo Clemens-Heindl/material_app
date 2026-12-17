@@ -384,7 +384,8 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   }
 
   /// Asks who returns material first, then opens the list of what they have.
-  /// "Alle", only offered to admins, returns everything from everyone.
+  /// "Alle", only offered to material admins, returns everything from
+  /// everyone.
   Future<void> _startReturn(BuildContext context) async {
     final borrower = await _pickBorrower(context, returning: true);
     if (borrower == null || !context.mounted) return;
@@ -433,11 +434,11 @@ class BorrowerPicker extends StatelessWidget {
   final String title;
 
   /// When returning, only borrowers that currently have items are listed,
-  /// plus the admin option [all] for admins.
+  /// plus the option [all] for material admins.
   final bool returning;
 
   /// The signed in user: checking out only offers whom they may check out
-  /// for, and only admins may return everything at once.
+  /// for, and only material admins may return everything at once.
   final UserData user;
 
   /// Returned when the admin option for everyone was chosen.
@@ -521,7 +522,7 @@ class BorrowerPicker extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
-            if (returning && user.isAdmin && anyBorrowed) ...[
+            if (returning && user.isMaterialAdmin && anyBorrowed) ...[
               const Divider(),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
@@ -533,7 +534,7 @@ class BorrowerPicker extends StatelessWidget {
                   child: const Icon(Icons.admin_panel_settings_outlined),
                 ),
                 title: const Text('Alle'),
-                subtitle: const Text('Alles von allen zurückgeben (Admin)'),
+                subtitle: const Text('Alles von allen zurückgeben'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(all),
               ),
@@ -1134,7 +1135,7 @@ Future<bool> runWithErrorMessage(
 
 /// Card for one category showing its icon, name and item count.
 /// Tapping opens the category's items; the menu edits or deletes it.
-/// Essential categories are marked with a lock; only admins can edit or
+/// Essential categories are marked with a lock; only material admins can edit or
 /// delete them, so others get no menu for them.
 class CategoryCard extends StatelessWidget {
   const CategoryCard({
@@ -1192,7 +1193,7 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (!essential || UserScope.of(context).isAdmin)
+                  if (!essential || UserScope.of(context).isMaterialAdmin)
                     _menu(context),
                 ],
               ),

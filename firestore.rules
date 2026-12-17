@@ -15,13 +15,19 @@ service cloud.firestore {
         .data.permission == 'Admin';
     }
 
-    // The document listing all categories. Only admins can change the
-    // protected essentials, which renaming or deleting one of them does.
+    // Admins and Materialwarte, who manage the protected categories.
+    function isMaterialAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid))
+        .data.permission in ['Admin', 'Materialwart'];
+    }
+
+    // The document listing all categories. Only material admins can change
+    // the protected essentials, which renaming or deleting one of them does.
     match /categories/categories {
       allow read, create: if isMember();
-      allow update: if isMember() && (isAdmin()
+      allow update: if isMember() && (isMaterialAdmin()
         || request.resource.data.essentials == resource.data.essentials);
-      allow delete: if isMember() && isAdmin();
+      allow delete: if isMember() && isMaterialAdmin();
     }
 
     // Every member can read all users. Users register themselves once with
