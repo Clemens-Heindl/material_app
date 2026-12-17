@@ -26,18 +26,6 @@ Die App kann nur mit einer E-Mail-Adresse der Form `vorname.nachname@gruppe81.at
 | **Materialteam** | Name, Anzahl und Lagerort von Gegenständen ändern, Schadensmeldungen löschen, Kategorien anlegen, bearbeiten und löschen (außer geschützte), Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
 | **Admin** | alles, was das Materialteam darf, und zusätzlich geschützte Kategorien bearbeiten und löschen sowie Rollen und Stufen der Mitglieder ändern |
 
-Admins können die App vorübergehend mit den Rechten einer anderen Rolle nutzen. Dazu tippen sie in „Mitglieder“ auf sich selbst und wählen eine Ansicht. Ihre gespeicherte Rolle bleibt dabei Admin.
-
-## Einrichtung für Entwickler
-
-Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort ausgeführt.
-
-1. [Flutter](https://docs.flutter.dev/get-started/install) installieren und `flutter pub get` ausführen.
-2. In der Firebase Console des Projekts `er-material-app` unter *Authentication → Sign-in method* die Anmeldung mit **E-Mail/Passwort** aktivieren.
-3. Die Sicherheitsregeln aus `code/firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
-4. Den ersten Admin von Hand festlegen: nach der eigenen Registrierung in Firestore im Dokument `users/<uid>` das Feld `permission` auf `Admin` setzen. Danach können Admins die Rollen der anderen in der App ändern.
-5. Eine neue Version mit `flutter build apk --release` bauen, die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` in `81er-material-app.apk` umbenennen und als GitHub Release veröffentlichen, z. B. mit `gh release create v<Version>-beta 81er-material-app.apk --title "Version <Version> Beta" --notes "…"`. Der Code dieser Version muss vorher auf GitHub gepusht sein. Die Datei muss immer gleich heißen, damit der Download-Link oben auf die neueste Version zeigt.
-
 ## Changelog
 
 ### 1.2 Beta
