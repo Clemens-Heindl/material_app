@@ -1,12 +1,12 @@
 # 81er Material App
 
-**Version 1.2 Beta** · [**Neueste Version herunterladen**](https://github.com/Clemens-Heindl/material_app/releases/latest/download/81er-material-app.apk) · [Alle Versionen](https://github.com/Clemens-Heindl/material_app/releases)
+**Version 1.2 Beta**
 
 Die 81er Material App verwaltet das Material der Pfadfindergruppe 81. Sie zeigt, welches Material es gibt, wo es gelagert ist, wer es gerade ausgeliehen hat und ob es beschädigt ist.
 
 ## Installation
 
-Die neueste Android-Version gibt es [hier zum Download](https://github.com/Clemens-Heindl/material_app/releases/latest/download/81er-material-app.apk), ältere Versionen unter [Releases](https://github.com/Clemens-Heindl/material_app/releases). Die APK auf dem Handy öffnen. Eventuell muss dafür die Installation aus unbekannten Quellen erlaubt werden.
+Die neueste Android-Version gibt es [hier zum Download](https://github.com/Clemens-Heindl/material_app/releases/latest/download/81er-material-app.apk), ältere Versionen unter [Releases](https://github.com/Clemens-Heindl/material_app/releases). Diese APK Datei dann auf dem Handy öffnen (aktuell nur auf Android verfügbar). Eventuell muss dafür die Installation aus unbekannten Quellen erlaubt werden.
 
 ## Funktionen
 
@@ -24,7 +24,8 @@ Die App kann nur mit einer E-Mail-Adresse der Form `vorname.nachname@gruppe81.at
 | --- | --- |
 | **Standard** | Material persönlich oder für die eigenen Stufen ausleihen, Gegenstände anlegen und ihre Beschreibung ändern, Schadensmeldungen schreiben |
 | **Materialteam** | Name, Anzahl und Lagerort von Gegenständen ändern, Schadensmeldungen löschen, Kategorien anlegen, bearbeiten und löschen (außer geschützte), Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
-| **Admin** | alles, was das Materialteam darf, und zusätzlich geschützte Kategorien bearbeiten und löschen sowie Rollen und Stufen der Mitglieder ändern |
+
+Für eine Zuteilung zum Material Team oder zu deiner Stufe melde dich bei mir (Clemens). 
 
 ## Changelog
 
