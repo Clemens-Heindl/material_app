@@ -1756,11 +1756,20 @@ class _ItemDialogState extends State<ItemDialog> {
   }
 }
 
-/// Where an item is stored, with a small pin in front.
+/// Where an item is stored, with a small pin in front, optionally after
+/// its category.
 class LocationText extends StatelessWidget {
-  const LocationText({super.key, required this.location, this.maxLines = 1});
+  const LocationText({
+    super.key,
+    required this.location,
+    this.category,
+    this.maxLines = 1,
+  });
 
   final String location;
+
+  /// Named in front of the location, as in "Zelte · 📍 Materialraum".
+  final String? category;
 
   /// Cut off after this many lines; null shows everything.
   final int? maxLines;
@@ -1771,6 +1780,7 @@ class LocationText extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
+          if (category != null) TextSpan(text: '$category · '),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
@@ -1932,10 +1942,16 @@ class _ItemTileState extends State<ItemTile> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (overview) Text(item.category),
+                // The damage overview names the category next to the
+                // location and leaves out the description.
+                if (overview && item.location.isEmpty) Text(item.category),
                 if (item.location.isNotEmpty)
-                  LocationText(location: item.location, maxLines: _lines(1)),
-                if (item.description.isNotEmpty)
+                  LocationText(
+                    location: item.location,
+                    category: overview ? item.category : null,
+                    maxLines: _lines(1),
+                  ),
+                if (item.description.isNotEmpty && !overview)
                   Text(
                     item.description,
                     maxLines: _lines(2),
