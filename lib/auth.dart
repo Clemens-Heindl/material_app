@@ -1,0 +1,324 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import 'firestore.dart';
+import 'main.dart';
+
+/// Shows the login until the user is signed in with a verified email,
+/// then registers them and opens the app.
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.userChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final user = snapshot.data;
+        if (user == null) return const LoginPage();
+        if (!user.emailVerified) return VerifyEmailPage(user: user);
+        return RegisteredApp(key: ValueKey(user.uid), user: user);
+      },
+    );
+  }
+}
+
+/// Saves the verified user in the users collection, then shows the app.
+class RegisteredApp extends StatefulWidget {
+  const RegisteredApp({super.key, required this.user});
+
+  final User user;
+
+  @override
+  State<RegisteredApp> createState() => _RegisteredAppState();
+}
+
+class _RegisteredAppState extends State<RegisteredApp> {
+  late final Future<void> _setup = () async {
+    await Firestore().ensureUser(widget.user.uid, widget.user.email!);
+    await Firestore().ensureCategories();
+  }();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _setup,
+      builder: (context, snapshot) => switch (snapshot) {
+        AsyncSnapshot(hasError: true) => Scaffold(
+          body: EmptyState(
+            icon: Icons.error_outline,
+            text: 'Fehler: ${snapshot.error}',
+          ),
+        ),
+        AsyncSnapshot(connectionState: ConnectionState.done) =>
+          const AppShell(),
+        _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      },
+    );
+  }
+}
+
+/// German message for a failed sign in, sign up or verification.
+String authErrorMessage(Object error) {
+  if (error is! FirebaseAuthException) return 'Fehler: $error';
+  return switch (error.code) {
+    'invalid-email' => 'Ungültige E-Mail-Adresse',
+    'email-already-in-use' =>
+      'Für diese E-Mail-Adresse gibt es bereits ein Konto',
+    'weak-password' => 'Das Passwort muss mindestens 6 Zeichen lang sein',
+    'invalid-credential' ||
+    'wrong-password' ||
+    'user-not-found' => 'E-Mail-Adresse oder Passwort falsch',
+    'too-many-requests' => 'Zu viele Versuche, bitte später erneut versuchen',
+    'network-request-failed' => 'Keine Internetverbindung',
+    _ => 'Fehler: ${error.message ?? error.code}',
+  };
+}
+
+/// Sign in or sign up with a firstname.surname@gruppe81.at address.
+/// Signing up sends a verification email.
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _passwordRepeat = TextEditingController();
+  bool _signUp = false;
+  bool _busy = false;
+  String? _emailError;
+  String? _passwordError;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _passwordRepeat.dispose();
+    super.dispose();
+  }
+
+  String get _localPart => _email.text.trim().toLowerCase();
+
+  Future<void> _submit() async {
+    setState(() {
+      _emailError = isValidEmailLocalPart(_localPart)
+          ? null
+          : 'Bitte im Format vorname.nachname eingeben';
+      _passwordError = _signUp && _password.text != _passwordRepeat.text
+          ? 'Die Passwörter stimmen nicht überein'
+          : null;
+    });
+    if (_emailError != null || _passwordError != null) return;
+    setState(() => _busy = true);
+    final auth = FirebaseAuth.instance;
+    final email = '$_localPart$emailDomain';
+    try {
+      if (_signUp) {
+        final credential = await auth.createUserWithEmailAndPassword(
+          email: email,
+          password: _password.text,
+        );
+        await credential.user!.sendEmailVerification();
+      } else {
+        await auth.signInWithEmailAndPassword(
+          email: email,
+          password: _password.text,
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _passwordError = authErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final validEmail = isValidEmailLocalPart(_localPart);
+    return Scaffold(
+      appBar: AppBar(title: const Text('81er Material App')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(spacing),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _signUp ? 'Registrieren' : 'Anmelden',
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: spacing),
+                TextField(
+                  controller: _email,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    labelText: 'E-Mail',
+                    hintText: 'vorname.nachname',
+                    suffixText: emailDomain,
+                    errorText: _emailError,
+                    // The name cannot be chosen, it follows from the email.
+                    helperText: _signUp && validEmail
+                        ? 'Name: ${nameFromEmail(_localPart)}'
+                        : null,
+                  ),
+                  onChanged: (_) => setState(() => _emailError = null),
+                ),
+                const SizedBox(height: spacing),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  keyboardType: TextInputType.visiblePassword,
+                  decoration: InputDecoration(
+                    labelText: 'Passwort',
+                    errorText: _signUp ? null : _passwordError,
+                  ),
+                  onSubmitted: _signUp ? null : (_) => _submit(),
+                ),
+                if (_signUp) ...[
+                  const SizedBox(height: spacing),
+                  TextField(
+                    controller: _passwordRepeat,
+                    obscureText: true,
+                    keyboardType: TextInputType.visiblePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Passwort wiederholen',
+                      errorText: _passwordError,
+                    ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ],
+                const SizedBox(height: spacing),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: Text(_signUp ? 'Registrieren' : 'Anmelden'),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _signUp = !_signUp;
+                          _passwordError = null;
+                        }),
+                  child: Text(
+                    _signUp
+                        ? 'Bereits registriert? Anmelden'
+                        : 'Noch kein Konto? Registrieren',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks the signed in user to confirm their email address via the link
+/// Firebase sent them.
+class VerifyEmailPage extends StatefulWidget {
+  const VerifyEmailPage({super.key, required this.user});
+
+  final User user;
+
+  @override
+  State<VerifyEmailPage> createState() => _VerifyEmailPageState();
+}
+
+class _VerifyEmailPageState extends State<VerifyEmailPage> {
+  bool _busy = false;
+
+  /// Runs [action] and shows its message, or the error, as a snackbar.
+  Future<void> _run(Future<String?> Function() action) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final message = await action();
+      if (message != null) {
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(authErrorMessage(e))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Reloads the user; once verified, refreshing the token makes the
+  /// [AuthGate] continue into the app.
+  Future<String?> _checkVerified() async {
+    await widget.user.reload();
+    final user = FirebaseAuth.instance.currentUser!;
+    if (!user.emailVerified) {
+      return 'Die E-Mail-Adresse ist noch nicht bestätigt';
+    }
+    await user.getIdToken(true);
+    return null;
+  }
+
+  Future<String?> _resend() async {
+    await widget.user.sendEmailVerification();
+    return 'Bestätigungs-E-Mail wurde erneut gesendet';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('E-Mail bestätigen')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(spacing),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(
+                  Icons.mark_email_unread_outlined,
+                  size: 64,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(height: spacing),
+                Text(
+                  'Wir haben eine Bestätigungs-E-Mail an ${widget.user.email} '
+                  'gesendet. Bitte öffne den Link darin und tippe dann auf '
+                  '„Weiter".',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                const SizedBox(height: spacing),
+                FilledButton(
+                  onPressed: _busy ? null : () => _run(_checkVerified),
+                  child: const Text('Weiter'),
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => _run(_resend),
+                  child: const Text('E-Mail erneut senden'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : FirebaseAuth.instance.signOut,
+                  child: const Text('Abmelden'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
