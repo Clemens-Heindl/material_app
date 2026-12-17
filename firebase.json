@@ -1,1 +1,26 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"er-material-app","appId":"1:157907506310:android:3de28d661205bd8e7ead07","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"er-material-app","configurations":{"android":"1:157907506310:android:3de28d661205bd8e7ead07","web":"1:157907506310:web:25fa65a0c990594c7ead07","windows":"1:157907506310:web:41a8e57ba4e6ba017ead07"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "er-material-app",
+          "appId": "1:157907506310:android:3de28d661205bd8e7ead07",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "er-material-app",
+          "configurations": {
+            "android": "1:157907506310:android:3de28d661205bd8e7ead07",
+            "web": "1:157907506310:web:25fa65a0c990594c7ead07",
+            "windows": "1:157907506310:web:41a8e57ba4e6ba017ead07"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
