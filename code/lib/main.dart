@@ -1609,6 +1609,11 @@ class _ItemDialogState extends State<ItemDialog> {
 
   bool get _askQuantity => !singleItemCategories.contains(widget.category);
 
+  /// Regular users can only change the description of an existing item;
+  /// material admins can change everything.
+  bool get _onlyDescription =>
+      widget.item != null && !UserScope.of(context).isMaterialAdmin;
+
   /// Only available entries can be unlimited; checked out pieces always
   /// have a fixed number.
   bool get _offerUnlimited =>
@@ -1678,7 +1683,8 @@ class _ItemDialogState extends State<ItemDialog> {
           children: [
             TextField(
               controller: _name,
-              autofocus: true,
+              enabled: !_onlyDescription,
+              autofocus: !_onlyDescription,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
@@ -1690,7 +1696,7 @@ class _ItemDialogState extends State<ItemDialog> {
               const SizedBox(height: spacing),
               TextField(
                 controller: _quantity,
-                enabled: !_unlimited,
+                enabled: !_unlimited && !_onlyDescription,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 textInputAction: TextInputAction.next,
@@ -1705,13 +1711,16 @@ class _ItemDialogState extends State<ItemDialog> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _unlimited,
-                onChanged: (value) => setState(() => _unlimited = value),
+                onChanged: _onlyDescription
+                    ? null
+                    : (value) => setState(() => _unlimited = value),
                 title: const Text('Unbegrenzt'),
                 subtitle: const Text('Verbrauchsmaterial oder sehr viele'),
               ),
             const SizedBox(height: spacing),
             TextField(
               controller: _location,
+              enabled: !_onlyDescription,
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
@@ -1724,6 +1733,7 @@ class _ItemDialogState extends State<ItemDialog> {
             const SizedBox(height: spacing),
             TextField(
               controller: _description,
+              autofocus: _onlyDescription,
               textCapitalization: TextCapitalization.sentences,
               minLines: 1,
               maxLines: 3,
