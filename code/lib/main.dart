@@ -1832,8 +1832,8 @@ class ItemTile extends StatefulWidget {
   final ItemData item;
 
   /// In the damage overview the category is named and buttons below the
-  /// tile change the damage report, remove it (Behoben) or delete the item
-  /// (Aussortieren).
+  /// tile change the damage report and, for material admins, remove it
+  /// (Behoben) or delete the item (Aussortieren).
   final bool overview;
 
   @override
@@ -1869,18 +1869,19 @@ class _ItemTileState extends State<ItemTile> {
                 label: 'Ändern',
                 onPressed: () => _editReport(context),
               ),
-              _quickAction(
-                icon: Icons.healing_outlined,
-                label: 'Behoben',
-                onPressed: () => _deleteReport(context),
-              ),
-              if (UserScope.of(context).isMaterialAdmin)
+              if (UserScope.of(context).isMaterialAdmin) ...[
+                _quickAction(
+                  icon: Icons.healing_outlined,
+                  label: 'Behoben',
+                  onPressed: () => _deleteReport(context),
+                ),
                 _quickAction(
                   icon: Icons.delete_outline,
                   label: 'Aussortieren',
                   color: Theme.of(context).colorScheme.error,
                   onPressed: () => _delete(context),
                 ),
+              ],
             ],
           ),
         ),
@@ -1992,7 +1993,8 @@ class _ItemTileState extends State<ItemTile> {
                   ),
                 ),
               ),
-              if (item.damage > 0)
+              // Only material admins remove damage reports.
+              if (item.damage > 0 && UserScope.of(context).isMaterialAdmin)
                 const PopupMenuItem(
                   value: _ItemAction.deleteReport,
                   child: ListTile(
