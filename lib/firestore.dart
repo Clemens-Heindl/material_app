@@ -38,6 +38,32 @@ const List<String> defaultCategories = [
   'Sonstiges',
 ];
 
+/// Domain every member's email address belongs to.
+const String emailDomain = '@gruppe81.at';
+
+/// Permission every newly registered user gets.
+const String defaultPermission = 'Standard';
+
+/// Whether [localPart] (the email before [emailDomain]) has the form
+/// firstname.surname, with hyphens allowed in double names.
+bool isValidEmailLocalPart(String localPart) =>
+    RegExp(r'^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*$')
+        .hasMatch(localPart.toLowerCase());
+
+/// The user's name taken from their firstname.surname email address,
+/// e.g. "anna-lena.muster@gruppe81.at" becomes "Anna-Lena Muster".
+String nameFromEmail(String email) {
+  String capitalize(String word) =>
+      word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
+  return email
+      .split('@')
+      .first
+      .toLowerCase()
+      .split('.')
+      .map((part) => part.split('-').map(capitalize).join('-'))
+      .join(' ');
+}
+
 class Firestore {
   Firestore._();
 
@@ -60,6 +86,19 @@ class Firestore {
       await _categoriesDoc.set({
         'categories': defaultCategories,
         'essentials': defaultCategories,
+      });
+    }
+  }
+
+  /// Registers a verified user in the users collection on their first login,
+  /// with the name taken from their email and the default permission.
+  Future<void> ensureUser(String uid, String email) async {
+    final doc = _db.collection('users').doc(uid);
+    if (!(await doc.get()).exists) {
+      await doc.set({
+        'email': email,
+        'name': nameFromEmail(email),
+        'permission': defaultPermission,
       });
     }
   }
