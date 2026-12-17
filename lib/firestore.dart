@@ -446,13 +446,34 @@ class Firestore {
   /// Affected pieces are split off into their own entry, and merged into an
   /// entry that already has exactly this report and status, as described in
   /// [_moveAmount]. Removing a report merges the pieces back that way too.
+  /// A new report remembers [reporter] and today as who wrote it and when;
+  /// editing a report keeps those of whoever wrote it first.
   Future<void> setDamageReport(
     ItemData item,
     int damage,
     String description, {
     int? affected,
+    String reporter = '',
   }) async {
-    final changes = {'damage': damage, 'damageDescription': description};
+    final now = DateTime.now();
+    final keep = item.damage > 0 && item.damageReporter.isNotEmpty;
+    final reportedOn = damage == 0
+        ? null
+        : keep
+        ? item.damageReportedOn
+        : DateTime(now.year, now.month, now.day);
+    final changes = {
+      'damage': damage,
+      'damageDescription': description,
+      'damageReporter': damage == 0
+          ? ''
+          : keep
+          ? item.damageReporter
+          : reporter,
+      'damageReportedOn': reportedOn == null
+          ? null
+          : Timestamp.fromDate(reportedOn),
+    };
     final changed = ItemData.fromMap(item.id, item.category, {
       ...item.toMap(),
       ...changes,
@@ -557,6 +578,11 @@ class ItemData {
   int damage;
   String damageDescription;
 
+  /// Name of who wrote the damage report and the day they wrote it; empty
+  /// and null without a report.
+  String damageReporter;
+  DateTime? damageReportedOn;
+
   /// Number of pieces; 0 means unlimited, see [unlimited].
   int quantity;
 
@@ -572,6 +598,8 @@ class ItemData {
     this.borrowedOn,
     this.damage = 0,
     this.damageDescription = '',
+    this.damageReporter = '',
+    this.damageReportedOn,
   });
 
   /// Consumables and items with many pieces have no fixed quantity: any
@@ -595,7 +623,9 @@ class ItemData {
       description == other.description &&
       location == other.location &&
       damage == other.damage &&
-      damageDescription == other.damageDescription;
+      damageDescription == other.damageDescription &&
+      damageReporter == other.damageReporter &&
+      damageReportedOn == other.damageReportedOn;
 
   factory ItemData.fromMap(
     String id,
@@ -615,6 +645,8 @@ class ItemData {
       borrowedOn: (data['borrowedOn'] as Timestamp?)?.toDate(),
       damage: data['damage'] ?? 0,
       damageDescription: data['damageDescription'] ?? '',
+      damageReporter: data['damageReporter'] ?? '',
+      damageReportedOn: (data['damageReportedOn'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -629,6 +661,10 @@ class ItemData {
       'borrowedOn': borrowedOn == null ? null : Timestamp.fromDate(borrowedOn!),
       'damage': damage,
       'damageDescription': damageDescription,
+      'damageReporter': damageReporter,
+      'damageReportedOn': damageReportedOn == null
+          ? null
+          : Timestamp.fromDate(damageReportedOn!),
     };
   }
 }
