@@ -1669,6 +1669,8 @@ class _ItemDialogState extends State<ItemDialog> {
         borrowedOn: item?.borrowedOn,
         damage: item?.damage ?? 0,
         damageDescription: item?.damageDescription ?? '',
+        damageReporter: item?.damageReporter ?? '',
+        damageReportedOn: item?.damageReportedOn,
       ),
     );
   }
@@ -1949,6 +1951,15 @@ class _ItemTileState extends State<ItemTile> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
+                if (item.damage > 0 && item.damageReporter.isNotEmpty)
+                  Text(
+                    [
+                      'Gemeldet von ${shortName(item.damageReporter)}',
+                      if (item.damageReportedOn case final date?)
+                        'am ${dayMonth(date)}',
+                    ].join(' '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
               ],
             ),
       trailing: Row(
@@ -2054,6 +2065,7 @@ class _ItemTileState extends State<ItemTile> {
         report.damage,
         report.description,
         affected: report.affected,
+        reporter: currentUserName(),
       ),
     );
   }

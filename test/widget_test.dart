@@ -88,4 +88,27 @@ void main() {
 
     expect(find.text('GuSp · 07.03'), findsOneWidget);
   });
+
+  testWidgets('ItemTile shows who reported a damage and when', (
+    tester,
+  ) async {
+    final item = ItemData(
+      name: 'Kohte',
+      category: 'Zelte',
+      description: '',
+      location: '',
+      status: 'Verfügbar',
+      damage: 1,
+      damageDescription: 'Riss',
+      damageReporter: 'Anna-Lena Muster',
+      damageReportedOn: DateTime(2026, 12, 1),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
+
+    expect(find.text('Gemeldet von Anna-Lena M. am 01.12'), findsOneWidget);
+  });
 }
