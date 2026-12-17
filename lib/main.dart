@@ -955,6 +955,11 @@ class QuantityStepper extends StatelessWidget {
   }
 }
 
+/// [date] as DD.MM, e.g. 07.03.
+String dayMonth(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}.'
+    '${date.month.toString().padLeft(2, '0')}';
+
 /// "1 Gegenstand" or "N Gegenstände".
 String itemCount(int count) =>
     count == 1 ? '1 Gegenstand' : '$count Gegenstände';
@@ -1661,6 +1666,7 @@ class _ItemDialogState extends State<ItemDialog> {
         quantity: quantity!,
         status: item?.status ?? itemStatuses.first,
         borrowerName: item?.borrowerName ?? '',
+        borrowedOn: item?.borrowedOn,
         damage: item?.damage ?? 0,
         damageDescription: item?.damageDescription ?? '',
       ),
@@ -1948,7 +1954,13 @@ class _ItemTileState extends State<ItemTile> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusTag(status: item.status, label: item.statusLabel),
+          StatusTag(
+            status: item.status,
+            label: [
+              item.statusLabel,
+              if (item.borrowedOn case final date?) dayMonth(date),
+            ].join(' · '),
+          ),
           PopupMenuButton<_ItemAction>(
             tooltip: 'Optionen',
             onSelected: (action) => switch (action) {

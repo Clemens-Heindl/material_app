@@ -68,4 +68,24 @@ void main() {
     await tester.pump();
     expect(name().maxLines, 1);
   });
+
+  testWidgets('ItemTile shows the day an item was checked out', (
+    tester,
+  ) async {
+    final item = ItemData(
+      name: 'Kohte',
+      category: 'Zelte',
+      description: '',
+      location: '',
+      status: 'GuSp',
+      borrowedOn: DateTime(2026, 3, 7),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ItemTile(item: item)),
+      ),
+    );
+
+    expect(find.text('GuSp · 07.03'), findsOneWidget);
+  });
 }
