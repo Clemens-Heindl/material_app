@@ -496,6 +496,16 @@ class UserData {
   List<String> get allowedBorrowers =>
       isMaterialAdmin ? borrowers : borrowers.where(_mayBorrowFor).toList();
 
+  /// This user with another permission, as when an admin views the app as
+  /// another role.
+  UserData withPermission(String permission) => UserData(
+    id: id,
+    email: email,
+    name: name,
+    permission: permission,
+    ageGroups: ageGroups,
+  );
+
   bool _mayBorrowFor(String borrower) =>
       borrower == personal || ageGroups.contains(borrower);
 
