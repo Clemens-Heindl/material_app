@@ -1,12 +1,12 @@
 # 81er Material App
 
-**Version 1.2 Beta**
+**Version 1.2 Beta** · [**Neueste Version herunterladen**](https://github.com/Clemens-Heindl/material_app/releases/latest/download/81er-material-app.apk) · [Alle Versionen](https://github.com/Clemens-Heindl/material_app/releases)
 
 Die 81er Material App verwaltet das Material der Pfadfindergruppe 81. Sie zeigt, welches Material es gibt, wo es gelagert ist, wer es gerade ausgeliehen hat und ob es beschädigt ist.
 
 ## Installation
 
-Die fertigen Android-Versionen liegen im Ordner [`App Release Builds`](App%20Release%20Builds). Die neueste APK herunterladen und auf dem Handy öffnen. Eventuell muss dafür die Installation aus unbekannten Quellen erlaubt werden.
+Die neueste Android-Version gibt es [hier zum Download](https://github.com/Clemens-Heindl/material_app/releases/latest/download/81er-material-app.apk), ältere Versionen unter [Releases](https://github.com/Clemens-Heindl/material_app/releases). Die APK auf dem Handy öffnen. Eventuell muss dafür die Installation aus unbekannten Quellen erlaubt werden.
 
 ## Funktionen
 
@@ -36,7 +36,7 @@ Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort a
 2. In der Firebase Console des Projekts `er-material-app` unter *Authentication → Sign-in method* die Anmeldung mit **E-Mail/Passwort** aktivieren.
 3. Die Sicherheitsregeln aus `code/firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
 4. Den ersten Admin von Hand festlegen: nach der eigenen Registrierung in Firestore im Dokument `users/<uid>` das Feld `permission` auf `Admin` setzen. Danach können Admins die Rollen der anderen in der App ändern.
-5. Eine neue Version mit `flutter build apk --release` bauen und die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` als `81er-material-app-<Version>-beta.apk` in `App Release Builds` ablegen.
+5. Eine neue Version mit `flutter build apk --release` bauen, die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` in `81er-material-app.apk` umbenennen und als GitHub Release veröffentlichen, z. B. mit `gh release create v1.2.0-beta 81er-material-app.apk --title "Version 1.2 Beta" --notes "…"`. Die Datei muss immer gleich heißen, damit der Download-Link oben auf die neueste Version zeigt.
 
 ## Changelog
 
