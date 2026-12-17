@@ -12,7 +12,7 @@ Die neueste Android-Version gibt es [hier zum Download](https://github.com/Cleme
 
 - **Inventar:** Material ist in Kategorien eingeteilt, z. B. Zelte, Kochutensilien oder Werkzeuge. Jeder Gegenstand hat einen Namen, eine Beschreibung, einen Lagerort und eine Anzahl. Verbrauchsmaterial kann auch ohne feste Anzahl geführt werden.
 - **Ausleihen und Zurückgeben:** Material kann persönlich oder für eine Stufe (Bieber, WiWö, GuSp, CaEx, RaRo) ausgeliehen und wieder zurückgegeben werden, einzeln oder mehrere Gegenstände auf einmal. Das Ausleihdatum wird gespeichert.
-- **Schäden:** Zu jedem Gegenstand kann eine Schadensmeldung geschrieben und bearbeitet werden. Löschen, also als behoben markieren, darf nur das Materialteam. Der Zustand ist dann Funktionsfähig, Beschädigt oder Defekt. Die Seite „Schäden“ zeigt alle beschädigten Gegenstände.
+- **Schäden:** Zu jedem Gegenstand kann eine Schadensmeldung geschrieben und bearbeitet werden. Löschen, also als behoben markieren, dürfen nur Materialteam und Admins. Der Zustand ist dann Funktionsfähig, Beschädigt oder Defekt. Die Seite „Schäden“ zeigt alle beschädigten Gegenstände.
 - **Stufen:** zeigt das Material, das die gewählten Stufen gerade ausgeliehen haben.
 - **Mitglieder:** zeigt alle Mitglieder mit ihrer Rolle und ihren Stufen.
 
@@ -36,7 +36,7 @@ Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort a
 2. In der Firebase Console des Projekts `er-material-app` unter *Authentication → Sign-in method* die Anmeldung mit **E-Mail/Passwort** aktivieren.
 3. Die Sicherheitsregeln aus `code/firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
 4. Den ersten Admin von Hand festlegen: nach der eigenen Registrierung in Firestore im Dokument `users/<uid>` das Feld `permission` auf `Admin` setzen. Danach können Admins die Rollen der anderen in der App ändern.
-5. Eine neue Version mit `flutter build apk --release` bauen, die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` in `81er-material-app.apk` umbenennen und als GitHub Release veröffentlichen, z. B. mit `gh release create v1.2.0-beta 81er-material-app.apk --title "Version 1.2 Beta" --notes "…"`. Die Datei muss immer gleich heißen, damit der Download-Link oben auf die neueste Version zeigt.
+5. Eine neue Version mit `flutter build apk --release` bauen, die APK aus `code/build/app/outputs/flutter-apk/app-release.apk` in `81er-material-app.apk` umbenennen und als GitHub Release veröffentlichen, z. B. mit `gh release create v<Version>-beta 81er-material-app.apk --title "Version <Version> Beta" --notes "…"`. Der Code dieser Version muss vorher auf GitHub gepusht sein. Die Datei muss immer gleich heißen, damit der Download-Link oben auf die neueste Version zeigt.
 
 ## Changelog
 
@@ -50,7 +50,12 @@ Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort a
 - Ausleihen ist nur noch persönlich oder für die eigenen Stufen möglich (Materialteam und Admins: alle Stufen)
 - Persönlich ausgeliehenes Material zeigt, wer es hat, z. B. „Max M.“
 - Das Ausleihdatum wird gespeichert und als TT.MM angezeigt
-- Schadensmeldungen zeigen, wer sie wann geschrieben hat; löschen darf sie nur noch das Materialteam
+- Schadensmeldungen zeigen, wer sie wann geschrieben hat; löschen dürfen sie nur noch Materialteam und Admins
+- Normale Mitglieder können bei bestehenden Gegenständen nur noch die Beschreibung ändern
+- Kategorien bearbeitet nur noch das Materialteam, geschützte Kategorien nur Admins
+- Seite „Schäden“ übersichtlicher: Kategorie und Lagerort in einer Zeile, ohne Beschreibung und Menü
+- „Abmelden“ befindet sich jetzt auf der Seite „Mitglieder“
+- Neue Versionen gibt es als GitHub Release zum Download
 - Firestore-Sicherheitsregeln: Zugriff nur für bestätigte Mitglieder, Prüfung aller gespeicherten Daten und der Berechtigungen
 
 ### 1.1 Beta
