@@ -169,16 +169,7 @@ class HomePage extends StatelessWidget {
       builder: (context, snapshot) {
         final categories = snapshot.data;
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('81er Material App'),
-            actions: [
-              IconButton(
-                tooltip: 'Abmelden',
-                icon: const Icon(Icons.logout),
-                onPressed: FirebaseAuth.instance.signOut,
-              ),
-            ],
-          ),
+          appBar: AppBar(title: const Text('81er Material App')),
           // Only material admins create categories.
           floatingActionButton:
               categories == null || !UserScope.of(context).isMaterialAdmin
