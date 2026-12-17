@@ -88,13 +88,21 @@ class UserScope extends InheritedWidget {
   bool updateShouldNotify(UserScope oldWidget) => user != oldWidget.user;
 }
 
-/// Admin page listing all members, to assign their age group and admin
-/// permission.
+/// Tab listing all members with their role and age groups. Admins can tap
+/// a member to change both.
 class UsersPage extends StatelessWidget {
   const UsersPage({super.key});
 
+  /// Icon per role, from regular members to admins.
+  static const Map<String, IconData> icons = {
+    defaultPermission: Icons.person_outline,
+    'Materialwart': Icons.inventory_2_outlined,
+    adminPermission: Icons.admin_panel_settings_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
+    final isAdmin = UserScope.of(context).isAdmin;
     return Scaffold(
       appBar: AppBar(title: const Text('Mitglieder')),
       body: StreamBuilder<List<UserData>>(
@@ -108,25 +116,35 @@ class UsersPage extends StatelessWidget {
             child: CircularProgressIndicator(),
           ),
           _ => ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
               for (final user in snapshot.data!)
                 ListTile(
                   leading: CircleAvatar(
-                    child: Icon(
-                      user.isAdmin
-                          ? Icons.admin_panel_settings_outlined
-                          : Icons.person_outline,
-                    ),
+                    child: Icon(icons[user.permission] ?? Icons.person_outline),
                   ),
                   title: Text(user.name),
-                  subtitle: Text(user.email),
-                  trailing: user.ageGroup.isEmpty
-                      ? const Text('Keine Stufe')
-                      : StatusTag(status: user.ageGroup),
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (context) => UserRoleDialog(user: user),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(user.permission),
+                        for (final ageGroup in ageGroups)
+                          if (user.ageGroups.contains(ageGroup))
+                            StatusTag(status: ageGroup),
+                      ],
+                    ),
                   ),
+                  trailing: isAdmin ? const Icon(Icons.edit_outlined) : null,
+                  onTap: isAdmin
+                      ? () => showDialog<void>(
+                          context: context,
+                          builder: (context) => UserRoleDialog(user: user),
+                        )
+                      : null,
                 ),
             ],
           ),
@@ -136,7 +154,7 @@ class UsersPage extends StatelessWidget {
   }
 }
 
-/// Lets an admin change a member's age group and admin permission.
+/// Lets an admin change a member's role and age groups.
 class UserRoleDialog extends StatefulWidget {
   const UserRoleDialog({super.key, required this.user});
 
@@ -147,11 +165,11 @@ class UserRoleDialog extends StatefulWidget {
 }
 
 class _UserRoleDialogState extends State<UserRoleDialog> {
-  late String _ageGroup = widget.user.ageGroup;
-  late bool _admin = widget.user.isAdmin;
+  late String _permission = widget.user.permission;
+  late final Set<String> _ageGroups = {...widget.user.ageGroups};
 
-  /// Admins cannot take away their own admin permission, so there is
-  /// always at least one admin left.
+  /// Admins cannot change their own role, so there is always at least one
+  /// admin left.
   bool get _isSelf => widget.user.id == FirebaseAuth.instance.currentUser!.uid;
 
   Future<void> _save() async {
@@ -160,8 +178,8 @@ class _UserRoleDialogState extends State<UserRoleDialog> {
       context,
       () => Firestore().setUserRole(
         widget.user.id,
-        _admin ? adminPermission : defaultPermission,
-        _ageGroup,
+        _permission,
+        ageGroups.where(_ageGroups.contains).toList(),
       ),
     );
     if (success) navigator.pop();
@@ -169,30 +187,52 @@ class _UserRoleDialogState extends State<UserRoleDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AlertDialog(
       title: Text(widget.user.name),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DropdownButtonFormField<String>(
-            initialValue: _ageGroup,
-            decoration: const InputDecoration(labelText: 'Stufe'),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('Keine Stufe')),
-              for (final ageGroup in ageGroups)
-                DropdownMenuItem(value: ageGroup, child: Text(ageGroup)),
-            ],
-            onChanged: (value) => setState(() => _ageGroup = value!),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Admin'),
-            value: _admin,
-            onChanged: _isSelf
-                ? null
-                : (value) => setState(() => _admin = value),
-          ),
-        ],
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Rolle', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            RadioGroup<String>(
+              groupValue: _permission,
+              onChanged: (value) => setState(() => _permission = value!),
+              child: Column(
+                children: [
+                  for (final permission in permissions)
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(permission),
+                      value: permission,
+                      enabled: !_isSelf,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: spacing),
+            Text('Stufen', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final ageGroup in ageGroups)
+                  FilterChip(
+                    label: Text(ageGroup),
+                    selected: _ageGroups.contains(ageGroup),
+                    onSelected: (selected) => setState(
+                      () => selected
+                          ? _ageGroups.add(ageGroup)
+                          : _ageGroups.remove(ageGroup),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

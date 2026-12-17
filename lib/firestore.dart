@@ -47,8 +47,16 @@ const String emailDomain = '@gruppe81.at';
 /// Permission every newly registered user gets.
 const String defaultPermission = 'Standard';
 
-/// Permission for editing protected categories and returning everything.
+/// Permission for editing protected categories, returning everything and
+/// managing users.
 const String adminPermission = 'Admin';
+
+/// All roles a user can have, from the fewest rights to the most.
+const List<String> permissions = [
+  defaultPermission,
+  'Materialwart',
+  adminPermission,
+];
 
 /// Whether [localPart] (the email before [emailDomain]) has the form
 /// firstname.surname, with hyphens allowed in double names.
@@ -106,7 +114,7 @@ class Firestore {
 
   /// Registers a verified user in the users collection on their first login,
   /// with the name taken from their email, the default permission and no
-  /// age group yet.
+  /// age groups yet.
   Future<void> ensureUser(String uid, String email) async {
     final doc = _db.collection('users').doc(uid);
     if (!(await doc.get()).exists) {
@@ -114,7 +122,7 @@ class Firestore {
         'email': email,
         'name': nameFromEmail(email),
         'permission': defaultPermission,
-        'ageGroup': '',
+        'ageGroups': <String>[],
       });
     }
   }
@@ -141,11 +149,15 @@ class Firestore {
         );
   }
 
-  /// Sets a user's permission and age group; only admins may do this.
-  Future<void> setUserRole(String uid, String permission, String ageGroup) {
+  /// Sets a user's permission and age groups; only admins may do this.
+  Future<void> setUserRole(
+    String uid,
+    String permission,
+    List<String> ageGroups,
+  ) {
     return _db.collection('users').doc(uid).update({
       'permission': permission,
-      'ageGroup': ageGroup,
+      'ageGroups': ageGroups,
     });
   }
 
@@ -458,7 +470,7 @@ class UserData {
     required this.email,
     required this.name,
     required this.permission,
-    required this.ageGroup,
+    required this.ageGroups,
   });
 
   final String id;
@@ -466,16 +478,18 @@ class UserData {
   final String name;
   final String permission;
 
-  /// The user's age group, empty until an admin assigns one.
-  final String ageGroup;
+  /// The age groups the user belongs to, assigned by admins.
+  final List<String> ageGroups;
 
   bool get isAdmin => permission == adminPermission;
 
   /// Who this user may check out material for: admins for everyone,
-  /// others only for themselves and their own age group.
-  List<String> get allowedBorrowers => isAdmin
-      ? borrowers
-      : [personal, if (ageGroups.contains(ageGroup)) ageGroup];
+  /// others only for themselves and their own age groups.
+  List<String> get allowedBorrowers =>
+      isAdmin ? borrowers : borrowers.where(_mayBorrowFor).toList();
+
+  bool _mayBorrowFor(String borrower) =>
+      borrower == personal || ageGroups.contains(borrower);
 
   factory UserData.fromMap(String id, Map<String, dynamic> data) {
     return UserData(
@@ -483,7 +497,7 @@ class UserData {
       email: data['email'] ?? '',
       name: data['name'] ?? '',
       permission: data['permission'] ?? defaultPermission,
-      ageGroup: data['ageGroup'] ?? '',
+      ageGroups: List<String>.from(data['ageGroups'] ?? const []),
     );
   }
 }
