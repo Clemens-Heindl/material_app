@@ -12,7 +12,7 @@ Die neueste Android-Version gibt es [hier zum Download](https://github.com/Cleme
 
 - **Inventar:** Material ist in Kategorien eingeteilt, z. B. Zelte, Kochutensilien oder Werkzeuge. Jeder Gegenstand hat einen Namen, eine Beschreibung, einen Lagerort und eine Anzahl. Verbrauchsmaterial kann auch ohne feste Anzahl geführt werden.
 - **Ausleihen und Zurückgeben:** Material kann persönlich oder für eine Stufe (Bieber, WiWö, GuSp, CaEx, RaRo) ausgeliehen und wieder zurückgegeben werden, einzeln oder mehrere Gegenstände auf einmal. Das Ausleihdatum wird gespeichert.
-- **Schäden:** Zu jedem Gegenstand kann eine Schadensmeldung geschrieben, bearbeitet und gelöscht werden. Der Zustand ist dann Funktionsfähig, Beschädigt oder Defekt. Die Seite „Schäden“ zeigt alle beschädigten Gegenstände.
+- **Schäden:** Zu jedem Gegenstand kann eine Schadensmeldung geschrieben und bearbeitet werden. Löschen, also als behoben markieren, darf nur das Materialteam. Der Zustand ist dann Funktionsfähig, Beschädigt oder Defekt. Die Seite „Schäden“ zeigt alle beschädigten Gegenstände.
 - **Stufen:** zeigt das Material, das die gewählten Stufen gerade ausgeliehen haben.
 - **Mitglieder:** zeigt alle Mitglieder mit ihrer Rolle und ihren Stufen.
 
@@ -23,7 +23,7 @@ Die App kann nur mit einer E-Mail-Adresse der Form `vorname.nachname@gruppe81.at
 | Rolle | Darf zusätzlich |
 | --- | --- |
 | **Standard** | Material persönlich oder für die eigenen Stufen ausleihen, Gegenstände anlegen und bearbeiten, Schadensmeldungen schreiben, nicht geschützte Kategorien umbenennen |
-| **Materialteam** | Kategorien anlegen und löschen, geschützte Kategorien bearbeiten, Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
+| **Materialteam** | Schadensmeldungen löschen, Kategorien anlegen und löschen, geschützte Kategorien bearbeiten, Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
 | **Admin** | alles, was das Materialteam darf, und zusätzlich Rollen und Stufen der Mitglieder ändern |
 
 Admins können die App vorübergehend mit den Rechten einer anderen Rolle nutzen. Dazu tippen sie in „Mitglieder“ auf sich selbst und wählen eine Ansicht. Ihre gespeicherte Rolle bleibt dabei Admin.
@@ -50,7 +50,7 @@ Der gesamte Quellcode liegt im Ordner [`code`](code). Alle Befehle werden dort a
 - Ausleihen ist nur noch persönlich oder für die eigenen Stufen möglich (Materialteam und Admins: alle Stufen)
 - Persönlich ausgeliehenes Material zeigt, wer es hat, z. B. „Max M.“
 - Das Ausleihdatum wird gespeichert und als TT.MM angezeigt
-- Schadensmeldungen zeigen, wer sie wann geschrieben hat
+- Schadensmeldungen zeigen, wer sie wann geschrieben hat; löschen darf sie nur noch das Materialteam
 - Firestore-Sicherheitsregeln: Zugriff nur für bestätigte Mitglieder, Prüfung aller gespeicherten Daten und der Berechtigungen
 
 ### 1.1 Beta
