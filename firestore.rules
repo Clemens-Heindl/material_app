@@ -21,12 +21,15 @@ service cloud.firestore {
         .data.permission in ['Admin', 'Materialwart'];
     }
 
-    // The document listing all categories. Only material admins can change
-    // the protected essentials, which renaming or deleting one of them does.
+    // The document listing all categories. Only material admins can add or
+    // delete categories or change the protected essentials; others can only
+    // rename categories that are not protected.
     match /categories/categories {
       allow read, create: if isMember();
       allow update: if isMember() && (isMaterialAdmin()
-        || request.resource.data.essentials == resource.data.essentials);
+        || (request.resource.data.essentials == resource.data.essentials
+          && request.resource.data.categories.size()
+               == resource.data.categories.size()));
       allow delete: if isMember() && isMaterialAdmin();
     }
 
