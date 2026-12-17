@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'auth.dart';
 import 'firebase_options.dart';
 import 'firestore.dart';
-import 'secrets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -362,6 +361,7 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
       builder: (context) => BorrowerPicker(
         title: returning ? 'Wer gibt zurück?' : 'Für wen wird ausgeliehen?',
         returning: returning,
+        canReturnAll: AdminScope.of(context),
       ),
     );
   }
@@ -379,20 +379,22 @@ class _AgeGroupPageState extends State<AgeGroupPage> {
   }
 
   /// Asks who returns material first, then opens the list of what they have.
-  /// "Alle" returns everything from everyone after the admin password.
+  /// "Alle", only offered to admins, returns everything from everyone.
   Future<void> _startReturn(BuildContext context) async {
     final borrower = await _pickBorrower(context, returning: true);
     if (borrower == null || !context.mounted) return;
     if (borrower == BorrowerPicker.all) {
-      final unlocked = await showDialog<bool>(
+      final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => const AdminPasswordDialog(
-          message:
+        builder: (context) => const ConfirmDeleteDialog(
+          title: 'Alles zurückgeben?',
+          text:
               'Damit wird sämtliches ausgeliehene Material aller Stufen '
               'zurückgegeben.',
+          action: 'Zurückgeben',
         ),
       );
-      if (unlocked != true || !context.mounted) return;
+      if (confirmed != true || !context.mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final success = await runWithErrorMessage(
         context,
@@ -420,13 +422,17 @@ class BorrowerPicker extends StatelessWidget {
     super.key,
     required this.title,
     this.returning = false,
+    this.canReturnAll = false,
   });
 
   final String title;
 
   /// When returning, only borrowers that currently have items are listed,
-  /// plus the admin option [all].
+  /// plus the admin option [all] if [canReturnAll].
   final bool returning;
+
+  /// Whether the user is an admin and may return everything at once.
+  final bool canReturnAll;
 
   /// Returned when the admin option for everyone was chosen.
   static const String all = 'Alle';
@@ -494,7 +500,7 @@ class BorrowerPicker extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(borrower),
               ),
-            if (returning && shown.isNotEmpty) ...[
+            if (returning && canReturnAll && shown.isNotEmpty) ...[
               const Divider(),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: spacing),
@@ -507,7 +513,7 @@ class BorrowerPicker extends StatelessWidget {
                 ),
                 title: const Text('Alle'),
                 subtitle: const Text('Alles von allen zurückgeben (Admin)'),
-                trailing: const Icon(Icons.lock_outline),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).pop(all),
               ),
             ],
@@ -1095,7 +1101,8 @@ Future<bool> runWithErrorMessage(
 
 /// Card for one category showing its icon, name and item count.
 /// Tapping opens the category's items; the menu edits or deletes it.
-/// Essential categories are marked with a lock and need the admin password.
+/// Essential categories are marked with a lock; only admins can edit or
+/// delete them, so others get no menu for them.
 class CategoryCard extends StatelessWidget {
   const CategoryCard({
     super.key,
@@ -1152,7 +1159,7 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  _menu(context),
+                  if (!essential || AdminScope.of(context)) _menu(context),
                 ],
               ),
               const Spacer(),
@@ -1258,13 +1265,6 @@ class CategoryCard extends StatelessWidget {
   }
 
   Future<void> _onAction(BuildContext context, _CategoryAction action) async {
-    if (categories.isEssential(category)) {
-      final unlocked = await showDialog<bool>(
-        context: context,
-        builder: (context) => const AdminPasswordDialog(),
-      );
-      if (unlocked != true || !context.mounted) return;
-    }
     switch (action) {
       case _CategoryAction.edit:
         await _rename(context);
@@ -1341,75 +1341,6 @@ class ConfirmDeleteDialog extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(action),
         ),
-      ],
-    );
-  }
-}
-
-/// Asks for the admin password and returns true once it was entered
-/// correctly, or null when cancelled.
-class AdminPasswordDialog extends StatefulWidget {
-  const AdminPasswordDialog({
-    super.key,
-    this.message =
-        'Diese Kategorie ist geschützt. Zum Bearbeiten oder Löschen '
-        'wird das Admin-Passwort benötigt.',
-  });
-
-  /// Explains what the password unlocks.
-  final String message;
-
-  @override
-  State<AdminPasswordDialog> createState() => _AdminPasswordDialogState();
-}
-
-class _AdminPasswordDialogState extends State<AdminPasswordDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    // An empty configured password never unlocks anything.
-    if (adminPassword.isEmpty || _controller.text != adminPassword) {
-      setState(() => _error = 'Falsches Passwort');
-      return;
-    }
-    Navigator.of(context).pop(true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Admin-Passwort'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.message),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            obscureText: true,
-            keyboardType: TextInputType.visiblePassword,
-            decoration: InputDecoration(
-              labelText: 'Passwort',
-              errorText: _error,
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Abbrechen'),
-        ),
-        FilledButton(onPressed: _submit, child: const Text('Entsperren')),
       ],
     );
   }
