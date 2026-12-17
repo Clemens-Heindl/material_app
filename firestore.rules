@@ -21,16 +21,45 @@ service cloud.firestore {
         .data.permission in ['Admin', 'Materialteam'];
     }
 
-    // The document listing all categories. Only material admins can add or
-    // delete categories or change the protected essentials; others can only
-    // rename categories that are not protected.
+    // An item as the app stores it. Items saved before borrowerName and
+    // borrowedOn existed may lack them.
+    function isValidItem(d) {
+      return d.keys().hasOnly(['name', 'quantity', 'description', 'location',
+          'status', 'borrowerName', 'borrowedOn', 'damage', 'damageDescription'])
+        && d.keys().hasAll(['name', 'quantity', 'description', 'status',
+          'damage', 'damageDescription'])
+        && d.name is string && d.name.size() > 0
+        && d.quantity is int && d.quantity >= 0
+        && d.description is string
+        && (!('location' in d) || d.location is string)
+        && d.status in ['Verfügbar', 'Persönlich', 'Bieber', 'WiWö', 'GuSp',
+          'CaEx', 'RaRo']
+        && (!('borrowerName' in d) || d.borrowerName is string)
+        && (!('borrowedOn' in d) || d.borrowedOn == null
+          || d.borrowedOn is timestamp)
+        && d.damage in [0, 1, 2]
+        && d.damageDescription is string;
+    }
+
+    // The document holding the category list and the protected essentials.
+    // Only material admins can add or delete categories or change the
+    // essentials; others can only rename categories that are not protected.
+    // It is never deleted.
     match /categories/categories {
-      allow read, create: if isMember();
-      allow update: if isMember() && (isMaterialAdmin()
-        || (request.resource.data.essentials == resource.data.essentials
-          && request.resource.data.categories.size()
-               == resource.data.categories.size()));
-      allow delete: if isMember() && isMaterialAdmin();
+      allow read: if isMember();
+      allow create: if isMember() && isValidCategories(request.resource.data);
+      allow update: if isMember() && isValidCategories(request.resource.data)
+        && (isMaterialAdmin()
+          || (request.resource.data.essentials == resource.data.essentials
+            && request.resource.data.categories.size()
+                 == resource.data.categories.size()));
+      allow delete: if false;
+    }
+
+    function isValidCategories(d) {
+      return d.keys().hasOnly(['categories', 'essentials'])
+        && d.categories is list
+        && d.essentials is list;
     }
 
     // Every member can read all users. Users register themselves once with
@@ -63,8 +92,11 @@ service cloud.firestore {
 
     // Every category's item collection.
     match /{collection}/{document} {
-      allow read, write: if isMember()
+      allow read, delete: if isMember()
         && collection != 'users' && collection != 'categories';
+      allow create, update: if isMember()
+        && collection != 'users' && collection != 'categories'
+        && isValidItem(request.resource.data);
     }
   }
 }
