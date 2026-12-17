@@ -48,7 +48,7 @@ const String emailDomain = '@gruppe81.at';
 const String defaultPermission = 'Standard';
 
 /// Permission for the material admin rights, see [UserData.isMaterialAdmin].
-const String materialwartPermission = 'Materialwart';
+const String materialteamPermission = 'Materialteam';
 
 /// Permission for the material admin rights and managing users.
 const String adminPermission = 'Admin';
@@ -56,7 +56,7 @@ const String adminPermission = 'Admin';
 /// All roles a user can have, from the fewest rights to the most.
 const List<String> permissions = [
   defaultPermission,
-  materialwartPermission,
+  materialteamPermission,
   adminPermission,
 ];
 
@@ -486,10 +486,10 @@ class UserData {
   /// Admins can manage users, besides being material admins.
   bool get isAdmin => permission == adminPermission;
 
-  /// Material admins (admins and Materialwarte) can edit and delete
+  /// Material admins (admins and the Materialteam) can edit and delete
   /// protected categories, return everything at once and check out for
   /// every age group.
-  bool get isMaterialAdmin => isAdmin || permission == materialwartPermission;
+  bool get isMaterialAdmin => isAdmin || permission == materialteamPermission;
 
   /// Who this user may check out material for: material admins for everyone,
   /// others only for themselves and their own age groups.

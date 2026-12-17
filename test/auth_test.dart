@@ -50,8 +50,8 @@ void main() {
       'RaRo',
     ]);
     expect(user(adminPermission, []).allowedBorrowers, borrowers);
-    expect(user(materialwartPermission, []).allowedBorrowers, borrowers);
-    expect(user(materialwartPermission, []).isAdmin, isFalse);
+    expect(user(materialteamPermission, []).allowedBorrowers, borrowers);
+    expect(user(materialteamPermission, []).isAdmin, isFalse);
   });
 
   testWidgets('Admins get the permissions of the role they view', (
