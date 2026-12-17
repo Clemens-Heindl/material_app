@@ -9,18 +9,31 @@ service cloud.firestore {
         && request.auth.token.email.matches('[a-z-]+[.][a-z-]+@gruppe81[.]at');
     }
 
-    // Users register themselves once with the default permission and the
-    // name taken from their email. They cannot change it afterwards, so
-    // nobody can raise their own permission.
+    // Members whose user document has the admin permission.
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid))
+        .data.permission == 'Admin';
+    }
+
+    // Every member can read all users. Users register themselves once with
+    // the default permission and the name and email of their account.
+    // Afterwards only admins can change a user, and only their permission.
     match /users/{uid} {
       allow read: if isMember();
       allow create: if isMember()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['email', 'name', 'permission'])
         && request.resource.data.email == request.auth.token.email
+        // The name is "Firstname Surname" spelled as in the email.
         && request.resource.data.name.lower().replace(' ', '.')
              == request.auth.token.email.split('@')[0]
+        && request.resource.data.name
+             .matches('[A-Z][a-z]*(-[A-Z][a-z]*)* [A-Z][a-z]*(-[A-Z][a-z]*)*')
         && request.resource.data.permission == 'Standard';
+      allow update: if isMember() && isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['permission'])
+        && request.resource.data.permission in ['Standard', 'Admin'];
     }
 
     // The categories document and every category's item collection.
