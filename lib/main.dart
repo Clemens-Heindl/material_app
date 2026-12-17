@@ -58,6 +58,8 @@ class InventoryApp extends StatelessWidget {
           foregroundColor: colors.onPrimary,
         ),
       ),
+      // Above the navigator, so every page and dialog knows the user.
+      builder: (context, child) => UserScopeProvider(child: child!),
       home: const AuthGate(),
     );
   }
@@ -137,7 +139,9 @@ class HomePage extends StatelessWidget {
               ),
             ],
           ),
-          floatingActionButton: categories == null
+          // Only material admins create categories.
+          floatingActionButton:
+              categories == null || !UserScope.of(context).isMaterialAdmin
               ? null
               : FloatingActionButton.extended(
                   heroTag: 'addCategory',
@@ -1135,8 +1139,8 @@ Future<bool> runWithErrorMessage(
 
 /// Card for one category showing its icon, name and item count.
 /// Tapping opens the category's items; the menu edits or deletes it.
-/// Essential categories are marked with a lock; only material admins can edit or
-/// delete them, so others get no menu for them.
+/// Essential categories are marked with a lock. Only material admins can
+/// edit them or delete any category; others see only what they may do.
 class CategoryCard extends StatelessWidget {
   const CategoryCard({
     super.key,
@@ -1193,8 +1197,7 @@ class CategoryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  if (!essential || UserScope.of(context).isMaterialAdmin)
-                    _menu(context),
+                  if (_actions(context).isNotEmpty) _menu(context),
                 ],
               ),
               const Spacer(),
@@ -1269,7 +1272,15 @@ class CategoryCard extends StatelessWidget {
     );
   }
 
+  /// What the user may do with this category: material admins everything,
+  /// others only edit categories that are not protected.
+  List<_CategoryAction> _actions(BuildContext context) {
+    if (UserScope.of(context).isMaterialAdmin) return _CategoryAction.values;
+    return [if (!categories.isEssential(category)) _CategoryAction.edit];
+  }
+
   Widget _menu(BuildContext context) {
+    final actions = _actions(context);
     return PopupMenuButton<_CategoryAction>(
       tooltip: 'Optionen',
       // Compact, as tall as the category icon next to it.
@@ -1280,21 +1291,23 @@ class CategoryCard extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       onSelected: (action) => _onAction(context, action),
-      itemBuilder: (context) => const [
-        PopupMenuItem(
-          value: _CategoryAction.edit,
-          child: ListTile(
-            leading: Icon(Icons.edit_outlined),
-            title: Text('Bearbeiten'),
+      itemBuilder: (context) => [
+        if (actions.contains(_CategoryAction.edit))
+          const PopupMenuItem(
+            value: _CategoryAction.edit,
+            child: ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Bearbeiten'),
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: _CategoryAction.delete,
-          child: ListTile(
-            leading: Icon(Icons.delete_outline),
-            title: Text('Löschen'),
+        if (actions.contains(_CategoryAction.delete))
+          const PopupMenuItem(
+            value: _CategoryAction.delete,
+            child: ListTile(
+              leading: Icon(Icons.delete_outline),
+              title: Text('Löschen'),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -1813,12 +1826,13 @@ class _ItemTileState extends State<ItemTile> {
                 label: 'Behoben',
                 onPressed: () => _deleteReport(context),
               ),
-              _quickAction(
-                icon: Icons.delete_outline,
-                label: 'Aussortieren',
-                color: Theme.of(context).colorScheme.error,
-                onPressed: () => _delete(context),
-              ),
+              if (UserScope.of(context).isMaterialAdmin)
+                _quickAction(
+                  icon: Icons.delete_outline,
+                  label: 'Aussortieren',
+                  color: Theme.of(context).colorScheme.error,
+                  onPressed: () => _delete(context),
+                ),
             ],
           ),
         ),
@@ -1931,13 +1945,14 @@ class _ItemTileState extends State<ItemTile> {
                   title: Text('Bearbeiten'),
                 ),
               ),
-              PopupMenuItem(
-                value: _ItemAction.delete,
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('Löschen'),
+              if (UserScope.of(context).isMaterialAdmin)
+                const PopupMenuItem(
+                  value: _ItemAction.delete,
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline),
+                    title: Text('Löschen'),
+                  ),
                 ),
-              ),
             ],
           ),
         ],
