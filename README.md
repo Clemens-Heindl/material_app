@@ -1,1 +1,55 @@
-# 81er-Material-App
+# 81er Material App
+
+**Version 1.2 Beta**
+
+Die 81er Material App verwaltet das Material der Pfadfindergruppe 81. Sie zeigt, welches Material es gibt, wo es gelagert ist, wer es gerade ausgeliehen hat und ob es beschädigt ist.
+
+## Funktionen
+
+- **Inventar:** Material ist in Kategorien eingeteilt, z. B. Zelte, Kochutensilien oder Werkzeuge. Jeder Gegenstand hat einen Namen, eine Beschreibung, einen Lagerort und eine Anzahl. Verbrauchsmaterial kann auch ohne feste Anzahl geführt werden.
+- **Ausleihen und Zurückgeben:** Material kann persönlich oder für eine Stufe (Bieber, WiWö, GuSp, CaEx, RaRo) ausgeliehen und wieder zurückgegeben werden, einzeln oder mehrere Gegenstände auf einmal. Das Ausleihdatum wird gespeichert.
+- **Schäden:** Zu jedem Gegenstand kann eine Schadensmeldung geschrieben, bearbeitet und gelöscht werden. Der Zustand ist dann Funktionsfähig, Beschädigt oder Defekt. Die Seite „Schäden“ zeigt alle beschädigten Gegenstände.
+- **Stufen:** zeigt das Material, das die gewählten Stufen gerade ausgeliehen haben.
+- **Mitglieder:** zeigt alle Mitglieder mit ihrer Rolle und ihren Stufen.
+
+## Anmeldung und Rollen
+
+Die App kann nur mit einer E-Mail-Adresse der Form `vorname.nachname@gruppe81.at` genutzt werden. Bei der Registrierung wird der Name automatisch aus der E-Mail-Adresse übernommen. Danach muss die E-Mail-Adresse über den Link in der Bestätigungs-E-Mail bestätigt werden.
+
+| Rolle | Darf zusätzlich |
+| --- | --- |
+| **Standard** | Material persönlich oder für die eigenen Stufen ausleihen, Gegenstände anlegen und bearbeiten, Schadensmeldungen schreiben, nicht geschützte Kategorien umbenennen |
+| **Materialteam** | Kategorien anlegen und löschen, geschützte Kategorien bearbeiten, Gegenstände löschen, für alle Stufen ausleihen, alles Material auf einmal zurückgeben |
+| **Admin** | alles, was das Materialteam darf, und zusätzlich Rollen und Stufen der Mitglieder ändern |
+
+Admins können die App vorübergehend mit den Rechten einer anderen Rolle nutzen. Dazu tippen sie in „Mitglieder“ auf sich selbst und wählen eine Ansicht. Ihre gespeicherte Rolle bleibt dabei Admin.
+
+## Einrichtung für Entwickler
+
+1. [Flutter](https://docs.flutter.dev/get-started/install) installieren und `flutter pub get` ausführen.
+2. In der Firebase Console des Projekts `er-material-app` unter *Authentication → Sign-in method* die Anmeldung mit **E-Mail/Passwort** aktivieren.
+3. Die Sicherheitsregeln aus `firestore.rules` mit `firebase deploy --only firestore:rules` veröffentlichen.
+4. Den ersten Admin von Hand festlegen: nach der eigenen Registrierung in Firestore im Dokument `users/<uid>` das Feld `permission` auf `Admin` setzen. Danach können Admins die Rollen der anderen in der App ändern.
+
+## Changelog
+
+### 1.2 Beta
+
+- Anmeldung mit `vorname.nachname@gruppe81.at` und E-Mail-Bestätigung über Firebase, inklusive „Passwort vergessen“
+- Benutzer werden mit Name, E-Mail, Rolle und Stufen in Firestore gespeichert
+- Drei Rollen (Standard, Materialteam, Admin) ersetzen das Admin-Passwort; Optionen ohne Berechtigung werden gar nicht erst angezeigt
+- Neue Seite „Mitglieder“: Admins weisen dort Rollen und Stufen zu
+- Admins können die App in der Ansicht einer anderen Rolle nutzen
+- Ausleihen ist nur noch persönlich oder für die eigenen Stufen möglich (Materialteam und Admins: alle Stufen)
+- Persönlich ausgeliehenes Material zeigt, wer es hat, z. B. „Max M.“
+- Das Ausleihdatum wird gespeichert und als TT.MM angezeigt
+- Schadensmeldungen zeigen, wer sie wann geschrieben hat
+- Firestore-Sicherheitsregeln: Zugriff nur für bestätigte Mitglieder, Prüfung aller gespeicherten Daten und der Berechtigungen
+
+### 1.1 Beta
+
+- Kategorien und Gegenstände anlegen, bearbeiten und löschen, geschützte Kategorien mit Admin-Passwort
+- Lagerort und Anzahl pro Gegenstand, auch ohne feste Anzahl für Verbrauchsmaterial
+- Material persönlich oder für eine Stufe ausleihen und zurückgeben, einzeln oder mehrere auf einmal
+- Schadensmeldungen mit den Zuständen Funktionsfähig, Beschädigt und Defekt sowie eine Übersicht aller Schäden
+- Stufenansicht mit Filter für das ausgeliehene Material
