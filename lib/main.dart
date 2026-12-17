@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'auth.dart';
 import 'firebase_options.dart';
 import 'firestore.dart';
 import 'secrets.dart';
@@ -10,7 +12,8 @@ import 'secrets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await Firestore().ensureCategories();
+  // Verification emails are sent in German.
+  await FirebaseAuth.instance.setLanguageCode('de');
   runApp(const InventoryApp());
 }
 
@@ -56,7 +59,7 @@ class InventoryApp extends StatelessWidget {
           foregroundColor: colors.onPrimary,
         ),
       ),
-      home: const AppShell(),
+      home: const AuthGate(),
     );
   }
 }
@@ -120,7 +123,16 @@ class HomePage extends StatelessWidget {
       builder: (context, snapshot) {
         final categories = snapshot.data;
         return Scaffold(
-          appBar: AppBar(title: const Text('81er Material App')),
+          appBar: AppBar(
+            title: const Text('81er Material App'),
+            actions: [
+              IconButton(
+                tooltip: 'Abmelden',
+                icon: const Icon(Icons.logout),
+                onPressed: FirebaseAuth.instance.signOut,
+              ),
+            ],
+          ),
           floatingActionButton: categories == null
               ? null
               : FloatingActionButton.extended(
